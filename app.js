@@ -16,6 +16,7 @@ let state = {
   casas: [],
   monedero: [],
   ideas: [],
+  comentarios: [],
   filtroIdea: "TODAS",
   usuarioActivo: localStorage.getItem("escapada_usuario") || ""
 };
@@ -58,6 +59,11 @@ function actualizarLabelUsuario() {
   if (state.usuarioActivo) {
     document.getElementById("mon-familia").value = state.usuarioActivo;
     document.getElementById("idea-autor").value = state.usuarioActivo;
+    document.querySelectorAll(".com-autor").forEach((input) => {
+      if (!input.value.trim()) {
+        input.value = state.usuarioActivo;
+      }
+    });
   }
 }
 
@@ -87,13 +93,14 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 // 3. CARGA DE DATOS DESDE SUPABASE
 // =======================================================
 async function cargarTodo() {
-  const [resFam, resFec, resVot, resCas, resMon, resIde] = await Promise.all([
+  const [resFam, resFec, resVot, resCas, resMon, resIde, resCom] = await Promise.all([
     db.from("familias").select("*").order("created_at", { ascending: true }),
     db.from("fechas").select("*").order("created_at", { ascending: true }),
     db.from("votos_fechas").select("*"),
     db.from("casas").select("*").order("votos", { ascending: false }),
     db.from("monedero").select("*").order("created_at", { ascending: false }),
-    db.from("ideas").select("*").order("votos", { ascending: false })
+    db.from("ideas").select("*").order("votos", { ascending: false }),
+    db.from("comentarios").select("*").order("created_at", { ascending: false })
   ]);
 
   state.familias = resFam.data || [];
@@ -102,6 +109,7 @@ async function cargarTodo() {
   state.casas = resCas.data || [];
   state.monedero = resMon.data || [];
   state.ideas = resIde.data || [];
+  state.comentarios = resCom.data || [];
 
   renderResumenGlobal();
   renderFamilias();
@@ -109,6 +117,7 @@ async function cargarTodo() {
   renderCasas();
   renderMonedero();
   renderIdeas();
+  renderTodosComentarios();
 }
 
 function getTotalesGrupo() {
@@ -474,6 +483,63 @@ function renderIdeas() {
       </div>
     `;
   }).join("");
+}
+
+// =======================================================
+// 9. COMENTARIOS POR APARTADO
+// =======================================================
+document.querySelectorAll(".form-comentario").forEach((form) => {
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const apartado = form.dataset.apartado;
+    const autorInput = form.querySelector(".com-autor");
+    const textoInput = form.querySelector(".com-texto");
+    const autor = autorInput.value.trim();
+    const texto = textoInput.value.trim();
+    if (!autor || !texto) return;
+
+    await db.from("comentarios").insert([{ apartado, autor, texto }]);
+    if (!state.usuarioActivo) {
+      state.usuarioActivo = autor;
+      localStorage.setItem("escapada_usuario", autor);
+    }
+    textoInput.value = "";
+    actualizarLabelUsuario();
+    cargarTodo();
+  });
+});
+
+function renderComentariosApartado(apartado, contenedorId) {
+  const cont = document.getElementById(contenedorId);
+  if (!cont) return;
+
+  const lista = state.comentarios.filter((c) => c.apartado === apartado);
+  if (lista.length === 0) {
+    cont.innerHTML = `<p class="hint">Aún no hay comentarios en este apartado.</p>`;
+    return;
+  }
+
+  cont.innerHTML = lista.map((c) => `
+    <div class="item-card">
+      <div class="item-header">
+        <span class="item-title">💬 ${escapeHtml(c.autor)}</span>
+      </div>
+      <div class="item-meta">
+        ${escapeHtml(c.texto)}
+      </div>
+      <div class="item-actions">
+        <button class="btn-sm btn-danger" onclick="borrarRegistro('comentarios', '${c.id}')">🗑️ Borrar</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function renderTodosComentarios() {
+  renderComentariosApartado("familias", "comentarios-familias");
+  renderComentariosApartado("fechas", "comentarios-fechas");
+  renderComentariosApartado("casas", "comentarios-casas");
+  renderComentariosApartado("monedero", "comentarios-monedero");
+  renderComentariosApartado("ideas", "comentarios-ideas");
 }
 
 // =======================================================
