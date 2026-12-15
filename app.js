@@ -229,7 +229,6 @@ function renderFechas() {
     return;
   }
 
-  // Calcular cuántas familias dicen "sí" a cada fecha
   const conteos = state.fechas.map((f) => {
     const votos = state.votosFechas.filter((v) => v.fecha_id === f.id);
     const si = votos.filter((v) => v.disponibilidad === "si");
@@ -242,7 +241,8 @@ function renderFechas() {
 
   cont.innerHTML = conteos.map((f) => {
     const esGanadora = maxSi > 0 && f.si.length === maxSi;
-    const miVoto = f.votos.find((v) => v.familia_nombre === state.usuarioActivo)?.disponibilidad;
+    const votoObj = f.votos.find((v) => v.familia_nombre === state.usuarioActivo);
+    const miVoto = votoObj?.disponibilidad;
 
     return `
       <div class="item-card ${esGanadora ? "winner" : ""}">
@@ -259,6 +259,7 @@ function renderFechas() {
           <button class="btn-sm ${miVoto === 'si' ? 'active-vote' : ''}" onclick="votarFecha('${f.id}', 'si')">✅ Sí puedo</button>
           <button class="btn-sm ${miVoto === 'depende' ? 'active-vote' : ''}" onclick="votarFecha('${f.id}', 'depende')">🤔 Depende</button>
           <button class="btn-sm ${miVoto === 'no' ? 'active-vote' : ''}" onclick="votarFecha('${f.id}', 'no')">❌ No puedo</button>
+          ${votoObj ? `<button class="btn-sm" onclick="quitarVotoFecha('${votoObj.id}')">↩️ Quitar voto</button>` : ""}
           <button class="btn-sm btn-danger" onclick="borrarRegistro('fechas', '${f.id}')">🗑️</button>
         </div>
       </div>
@@ -282,10 +283,19 @@ window.votarFecha = async (fechaId, disponibilidad) => {
   );
 
   if (existente) {
-    await db.from("votos_fechas").update({ disponibilidad }).eq("id", existente.id);
+    if (existente.disponibilidad === disponibilidad) {
+      await db.from("votos_fechas").delete().eq("id", existente.id);
+    } else {
+      await db.from("votos_fechas").update({ disponibilidad }).eq("id", existente.id);
+    }
   } else {
     await db.from("votos_fechas").insert([{ fecha_id: fechaId, familia_nombre: quien, disponibilidad }]);
   }
+  cargarTodo();
+};
+
+window.quitarVotoFecha = async (votoId) => {
+  await db.from("votos_fechas").delete().eq("id", votoId);
   cargarTodo();
 };
 
@@ -322,6 +332,7 @@ function renderCasas() {
     const porAdulto = tot.adultos > 0 ? Math.round(c.precio_total / tot.adultos) : c.precio_total;
     const unidadesPago = tot.adultos + tot.ninos * 0.5;
     const porAdultoConNinos50 = unidadesPago > 0 ? Math.round(c.precio_total / unidadesPago) : c.precio_total;
+    const marcado = esMarcado("escapada_likes_casas", c.id);
 
     return `
       <div class="item-card">
@@ -335,7 +346,9 @@ function renderCasas() {
           ${c.url ? `🔗 <a href="${escapeHtml(c.url)}" target="_blank" rel="noopener">Ver ficha de la casa</a>` : ""}
         </div>
         <div class="item-actions">
-          <button class="btn-sm" onclick="sumarVoto('casas', '${c.id}', ${c.votos})">❤️ Me gusta (${c.votos})</button>
+          <button class="btn-sm ${marcado ? 'active-vote' : ''}" onclick="alternarVoto('casas', 'escapada_likes_casas', '${c.id}', ${c.votos})">
+            ${marcado ? '💚 Te gusta' : '❤️ Me gusta'} (${c.votos})
+          </button>
           <button class="btn-sm btn-danger" onclick="borrarRegistro('casas', '${c.id}')">🗑️</button>
         </div>
       </div>
@@ -440,27 +453,62 @@ function renderIdeas() {
     return;
   }
 
-  cont.innerHTML = filtradas.map((i) => `
-    <div class="item-card">
-      <div class="item-header">
-        <span class="item-title">${escapeHtml(i.titulo)}</span>
-        <span class="pill cat">${escapeHtml(i.categoria)}</span>
+  cont.innerHTML = filtradas.map((i) => {
+    const apoyado = esMarcado("escapada_apoyos_ideas", i.id);
+    return `
+      <div class="item-card">
+        <div class="item-header">
+          <span class="item-title">${escapeHtml(i.titulo)}</span>
+          <span class="pill cat">${escapeHtml(i.categoria)}</span>
+        </div>
+        <div class="item-meta">
+          ${i.descripcion ? `${escapeHtml(i.descripcion)}<br>` : ""}
+          Propuesto por: <strong>${escapeHtml(i.autor || "Anónimo")}</strong>
+        </div>
+        <div class="item-actions">
+          <button class="btn-sm ${apoyado ? 'active-vote' : ''}" onclick="alternarVoto('ideas', 'escapada_apoyos_ideas', '${i.id}', ${i.votos})">
+            ${apoyado ? '✅ Apoyado' : '👍 Apoyar / Me apunto'} (${i.votos})
+          </button>
+          <button class="btn-sm btn-danger" onclick="borrarRegistro('ideas', '${i.id}')">🗑️</button>
+        </div>
       </div>
-      <div class="item-meta">
-        ${i.descripcion ? `${escapeHtml(i.descripcion)}<br>` : ""}
-        Propuesto por: <strong>${escapeHtml(i.autor || "Anónimo")}</strong>
-      </div>
-      <div class="item-actions">
-        <button class="btn-sm" onclick="sumarVoto('ideas', '${i.id}', ${i.votos})">👍 Apoyar / Me apunto (${i.votos})</button>
-        <button class="btn-sm btn-danger" onclick="borrarRegistro('ideas', '${i.id}')">🗑️</button>
-      </div>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
 
 // =======================================================
 // UTILIDADES COMUNES
 // =======================================================
+function getMarcados(storageKey) {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function esMarcado(storageKey, id) {
+  return getMarcados(storageKey).includes(String(id));
+}
+
+window.alternarVoto = async (tabla, storageKey, id, votosActuales) => {
+  const lista = getMarcados(storageKey);
+  const idStr = String(id);
+  const yaMarcado = lista.includes(idStr);
+  const actual = Number(votosActuales || 0);
+
+  if (yaMarcado) {
+    const nuevaLista = lista.filter((item) => item !== idStr);
+    localStorage.setItem(storageKey, JSON.stringify(nuevaLista));
+    await db.from(tabla).update({ votos: Math.max(0, actual - 1) }).eq("id", id);
+  } else {
+    lista.push(idStr);
+    localStorage.setItem(storageKey, JSON.stringify(lista));
+    await db.from(tabla).update({ votos: actual + 1 }).eq("id", id);
+  }
+  cargarTodo();
+};
+
 window.sumarVoto = async (tabla, id, votosActuales) => {
   await db.from(tabla).update({ votos: Number(votosActuales || 0) + 1 }).eq("id", id);
   cargarTodo();
