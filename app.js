@@ -1,0 +1,476 @@
+// =======================================================
+// CONFIGURACIÓN DE TU PROYECTO (CAMBIA SOLO LA CLAVE)
+// =======================================================
+const SUPABASE_URL = "https://rzorlcsjkfhhtqpvehin.supabase.co";
+const SUPABASE_KEY = "sb_publishable_6hguXUk0zhIMKEMcMiiZHg_pFqR6drU";
+const CLAVE_GRUPO = "RURAL2027"; // Clave que pasarás a tus amigos por WhatsApp
+const OBJETIVO_BOTE = 600;       // Objetivo inicial de señal en €
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// Estado global en memoria
+let state = {
+  familias: [],
+  fechas: [],
+  votosFechas: [],
+  casas: [],
+  monedero: [],
+  ideas: [],
+  filtroIdea: "TODAS",
+  usuarioActivo: localStorage.getItem("escapada_usuario") || ""
+};
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text ?? "";
+  return div.innerHTML;
+}
+
+// =======================================================
+// 1. ACCESO CON CLAVE DEL GRUPO
+// =======================================================
+const gateScreen = document.getElementById("gate-screen");
+const appContainer = document.getElementById("app-container");
+
+function iniciarSesionSiGuardada() {
+  if (localStorage.getItem("escapada_auth") === CLAVE_GRUPO) {
+    gateScreen.classList.add("hidden");
+    appContainer.classList.remove("hidden");
+    actualizarLabelUsuario();
+    cargarTodo();
+  }
+}
+
+document.getElementById("gate-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const val = document.getElementById("gate-input").value.trim();
+  if (val.toUpperCase() === CLAVE_GRUPO.toUpperCase()) {
+    localStorage.setItem("escapada_auth", CLAVE_GRUPO);
+    iniciarSesionSiGuardada();
+  } else {
+    document.getElementById("gate-error").classList.remove("hidden");
+  }
+});
+
+function actualizarLabelUsuario() {
+  document.getElementById("usuario-activo-label").textContent =
+    state.usuarioActivo || "Pulsa 'Soy yo' en tu familia";
+  if (state.usuarioActivo) {
+    document.getElementById("mon-familia").value = state.usuarioActivo;
+    document.getElementById("idea-autor").value = state.usuarioActivo;
+  }
+}
+
+document.getElementById("btn-cambiar-usuario").addEventListener("click", () => {
+  const nuevo = prompt("Escribe tu nombre o el de tu familia para votar y firmar:", state.usuarioActivo);
+  if (nuevo !== null && nuevo.trim() !== "") {
+    state.usuarioActivo = nuevo.trim();
+    localStorage.setItem("escapada_usuario", state.usuarioActivo);
+    actualizarLabelUsuario();
+    renderFechas();
+  }
+});
+
+// =======================================================
+// 2. NAVEGACIÓN POR PESTAÑAS
+// =======================================================
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach((c) => c.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+  });
+});
+
+// =======================================================
+// 3. CARGA DE DATOS DESDE SUPABASE
+// =======================================================
+async function cargarTodo() {
+  const [resFam, resFec, resVot, resCas, resMon, resIde] = await Promise.all([
+    db.from("familias").select("*").order("created_at", { ascending: true }),
+    db.from("fechas").select("*").order("created_at", { ascending: true }),
+    db.from("votos_fechas").select("*"),
+    db.from("casas").select("*").order("votos", { ascending: false }),
+    db.from("monedero").select("*").order("created_at", { ascending: false }),
+    db.from("ideas").select("*").order("votos", { ascending: false })
+  ]);
+
+  state.familias = resFam.data || [];
+  state.fechas = resFec.data || [];
+  state.votosFechas = resVot.data || [];
+  state.casas = resCas.data || [];
+  state.monedero = resMon.data || [];
+  state.ideas = resIde.data || [];
+
+  renderResumenGlobal();
+  renderFamilias();
+  renderFechas();
+  renderCasas();
+  renderMonedero();
+  renderIdeas();
+}
+
+function getTotalesGrupo() {
+  let adultos = 0, ninos = 0, bebes = 0, mascotas = 0;
+  state.familias.forEach((f) => {
+    if (f.estado !== "Solo visita") {
+      adultos += Number(f.adultos || 0);
+      ninos += Number(f.ninos || 0);
+      bebes += Number(f.bebes || 0);
+      mascotas += Number(f.mascotas || 0);
+    }
+  });
+  return { adultos, ninos, camas: adultos + ninos, bebes, mascotas };
+}
+
+function renderResumenGlobal() {
+  const tot = getTotalesGrupo();
+  const totalPagado = state.monedero
+    .filter((m) => m.estado === "Pagado")
+    .reduce((acc, m) => acc + Number(m.cantidad || 0), 0);
+
+  document.getElementById("stat-familias").textContent = state.familias.length;
+  document.getElementById("stat-camas").textContent = `${tot.camas} (${tot.adultos}A + ${tot.ninos}N)`;
+  document.getElementById("stat-extras").textContent = `${tot.bebes} 👶 · ${tot.mascotas} 🐶`;
+  document.getElementById("stat-bote").textContent = `${totalPagado} €`;
+}
+
+// =======================================================
+// 4. MÓDULO FAMILIAS Y AMIGOS
+// =======================================================
+document.getElementById("form-familia").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const nombre = document.getElementById("fam-nombre").value.trim();
+  const payload = {
+    nombre,
+    adultos: Number(document.getElementById("fam-adultos").value),
+    ninos: Number(document.getElementById("fam-ninos").value),
+    bebes: Number(document.getElementById("fam-bebes").value),
+    mascotas: Number(document.getElementById("fam-mascotas").value),
+    estado: document.getElementById("fam-estado").value,
+    alergias: document.getElementById("fam-alergias").value.trim()
+  };
+
+  await db.from("familias").insert([payload]);
+  if (!state.usuarioActivo) {
+    state.usuarioActivo = nombre;
+    localStorage.setItem("escapada_usuario", nombre);
+    actualizarLabelUsuario();
+  }
+  e.target.reset();
+  document.getElementById("fam-adultos").value = 2;
+  cargarTodo();
+});
+
+function renderFamilias() {
+  const cont = document.getElementById("lista-familias");
+  const alertBox = document.getElementById("resumen-alergias");
+
+  const notasAlergias = state.familias
+    .filter((f) => f.alergias)
+    .map((f) => `<strong>${escapeHtml(f.nombre)}:</strong> ${escapeHtml(f.alergias)}`);
+
+  if (notasAlergias.length > 0) {
+    alertBox.innerHTML = `⚠️ <strong>Notas, edades y alergias del grupo:</strong><br>${notasAlergias.join(" · ")}`;
+    alertBox.classList.remove("hidden");
+  } else {
+    alertBox.classList.add("hidden");
+  }
+
+  if (state.familias.length === 0) {
+    cont.innerHTML = `<div class="card"><p class="hint">Aún no se ha apuntado nadie. ¡Sé el primero en añadir tu familia o grupo!</p></div>`;
+    return;
+  }
+
+  cont.innerHTML = state.familias.map((f) => `
+    <div class="item-card">
+      <div class="item-header">
+        <span class="item-title">${escapeHtml(f.nombre)}</span>
+        <span class="pill ${f.estado === 'Confirmado' ? '' : 'warn'}">${escapeHtml(f.estado)}</span>
+      </div>
+      <div class="item-meta">
+        🧑 ${f.adultos} adultos · 🧒 ${f.ninos} niños (cama) · 👶 ${f.bebes} bebés · 🐶 ${f.mascotas} mascotas
+        ${f.alergias ? `<br>📝 <em>${escapeHtml(f.alergias)}</em>` : ""}
+      </div>
+      <div class="item-actions">
+        <button class="btn-sm" onclick="seleccionarComoYo('${escapeHtml(f.nombre)}')">
+          ${state.usuarioActivo === f.nombre ? "✅ Soy yo" : "👤 Soy yo"}
+        </button>
+        <button class="btn-sm btn-danger" onclick="borrarRegistro('familias', '${f.id}')">🗑️ Quitar</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+window.seleccionarComoYo = (nombre) => {
+  state.usuarioActivo = nombre;
+  localStorage.setItem("escapada_usuario", nombre);
+  actualizarLabelUsuario();
+  renderFamilias();
+  renderFechas();
+};
+
+// =======================================================
+// 5. MÓDULO FECHAS Y VOTACIONES
+// =======================================================
+document.getElementById("form-fecha").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const etiqueta = document.getElementById("fecha-etiqueta").value.trim();
+  await db.from("fechas").insert([{ etiqueta, propuesto_por: state.usuarioActivo }]);
+  e.target.reset();
+  cargarTodo();
+});
+
+function renderFechas() {
+  const cont = document.getElementById("lista-fechas");
+  if (state.fechas.length === 0) {
+    cont.innerHTML = `<div class="card"><p class="hint">No hay fechas propuestas todavía. Añade el primer fin de semana o puente arriba.</p></div>`;
+    return;
+  }
+
+  // Calcular cuántas familias dicen "sí" a cada fecha
+  const conteos = state.fechas.map((f) => {
+    const votos = state.votosFechas.filter((v) => v.fecha_id === f.id);
+    const si = votos.filter((v) => v.disponibilidad === "si");
+    const depende = votos.filter((v) => v.disponibilidad === "depende");
+    const no = votos.filter((v) => v.disponibilidad === "no");
+    return { ...f, votos, si, depende, no };
+  });
+
+  const maxSi = Math.max(...conteos.map((c) => c.si.length));
+
+  cont.innerHTML = conteos.map((f) => {
+    const esGanadora = maxSi > 0 && f.si.length === maxSi;
+    const miVoto = f.votos.find((v) => v.familia_nombre === state.usuarioActivo)?.disponibilidad;
+
+    return `
+      <div class="item-card ${esGanadora ? "winner" : ""}">
+        <div class="item-header">
+          <span class="item-title">${esGanadora ? "🏆 " : ""}${escapeHtml(f.etiqueta)}</span>
+          <span class="pill">${f.si.length} Sí · ${f.depende.length} Depende · ${f.no.length} No</span>
+        </div>
+        <div class="item-meta">
+          ${f.si.length ? `✅ <strong>Pueden:</strong> ${f.si.map((v) => escapeHtml(v.familia_nombre)).join(", ")}<br>` : ""}
+          ${f.depende.length ? `🤔 <strong>Depende:</strong> ${f.depende.map((v) => escapeHtml(v.familia_nombre)).join(", ")}<br>` : ""}
+          ${f.no.length ? `❌ <strong>No pueden:</strong> ${f.no.map((v) => escapeHtml(v.familia_nombre)).join(", ")}` : ""}
+        </div>
+        <div class="item-actions">
+          <button class="btn-sm ${miVoto === 'si' ? 'active-vote' : ''}" onclick="votarFecha('${f.id}', 'si')">✅ Sí puedo</button>
+          <button class="btn-sm ${miVoto === 'depende' ? 'active-vote' : ''}" onclick="votarFecha('${f.id}', 'depende')">🤔 Depende</button>
+          <button class="btn-sm ${miVoto === 'no' ? 'active-vote' : ''}" onclick="votarFecha('${f.id}', 'no')">❌ No puedo</button>
+          <button class="btn-sm btn-danger" onclick="borrarRegistro('fechas', '${f.id}')">🗑️</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+window.votarFecha = async (fechaId, disponibilidad) => {
+  let quien = state.usuarioActivo;
+  if (!quien) {
+    quien = prompt("¿Quién vota? Escribe tu nombre o familia:");
+    if (!quien || !quien.trim()) return;
+    quien = quien.trim();
+    state.usuarioActivo = quien;
+    localStorage.setItem("escapada_usuario", quien);
+    actualizarLabelUsuario();
+  }
+
+  const existente = state.votosFechas.find(
+    (v) => v.fecha_id === fechaId && v.familia_nombre === quien
+  );
+
+  if (existente) {
+    await db.from("votos_fechas").update({ disponibilidad }).eq("id", existente.id);
+  } else {
+    await db.from("votos_fechas").insert([{ fecha_id: fechaId, familia_nombre: quien, disponibilidad }]);
+  }
+  cargarTodo();
+};
+
+// =======================================================
+// 6. MÓDULO CASAS RURALES
+// =======================================================
+document.getElementById("form-casa").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    nombre: document.getElementById("casa-nombre").value.trim(),
+    zona: document.getElementById("casa-zona").value.trim(),
+    url: document.getElementById("casa-url").value.trim(),
+    precio_total: Number(document.getElementById("casa-precio").value),
+    capacidad: Number(document.getElementById("casa-capacidad").value),
+    extras: document.getElementById("casa-extras").value.trim(),
+    propuesto_por: state.usuarioActivo
+  };
+  await db.from("casas").insert([payload]);
+  e.target.reset();
+  cargarTodo();
+});
+
+function renderCasas() {
+  const cont = document.getElementById("lista-casas");
+  const tot = getTotalesGrupo();
+
+  if (state.casas.length === 0) {
+    cont.innerHTML = `<div class="card"><p class="hint">Todavía no hay casas candidatas. Pega aquí arriba enlaces de casas que vayáis viendo.</p></div>`;
+    return;
+  }
+
+  cont.innerHTML = state.casas.map((c) => {
+    const cabe = c.capacidad >= tot.camas;
+    const porAdulto = tot.adultos > 0 ? Math.round(c.precio_total / tot.adultos) : c.precio_total;
+    const unidadesPago = tot.adultos + tot.ninos * 0.5;
+    const porAdultoConNinos50 = unidadesPago > 0 ? Math.round(c.precio_total / unidadesPago) : c.precio_total;
+
+    return `
+      <div class="item-card">
+        <div class="item-header">
+          <span class="item-title">🏠 ${escapeHtml(c.nombre)} (${escapeHtml(c.zona)})</span>
+          <span class="pill ${cabe ? '' : 'warn'}">${cabe ? `✅ Cabemos (${c.capacidad} plazas)` : `⚠️ Faltan ${tot.camas - c.capacidad} plazas`}</span>
+        </div>
+        <div class="item-meta">
+          💶 <strong>Total: ${c.precio_total} €</strong> → ~<strong>${porAdulto} €/adulto</strong> (o ~${porAdultoConNinos50} €/adulto si niños pagan 50%)<br>
+          ${c.extras ? `✨ ${escapeHtml(c.extras)}<br>` : ""}
+          ${c.url ? `🔗 <a href="${escapeHtml(c.url)}" target="_blank" rel="noopener">Ver ficha de la casa</a>` : ""}
+        </div>
+        <div class="item-actions">
+          <button class="btn-sm" onclick="sumarVoto('casas', '${c.id}', ${c.votos})">❤️ Me gusta (${c.votos})</button>
+          <button class="btn-sm btn-danger" onclick="borrarRegistro('casas', '${c.id}')">🗑️</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+// =======================================================
+// 7. MÓDULO MONEDERO
+// =======================================================
+document.getElementById("form-monedero").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    familia_nombre: document.getElementById("mon-familia").value.trim(),
+    cantidad: Number(document.getElementById("mon-cantidad").value),
+    metodo: document.getElementById("mon-metodo").value,
+    estado: document.getElementById("mon-estado").value,
+    notas: document.getElementById("mon-notas").value.trim()
+  };
+  await db.from("monedero").insert([payload]);
+  e.target.reset();
+  document.getElementById("mon-cantidad").value = 50;
+  actualizarLabelUsuario();
+  cargarTodo();
+});
+
+function renderMonedero() {
+  const cont = document.getElementById("lista-monedero");
+  const totalPagado = state.monedero
+    .filter((m) => m.estado === "Pagado")
+    .reduce((acc, m) => acc + Number(m.cantidad || 0), 0);
+
+  document.getElementById("monedero-total").textContent = `${totalPagado} €`;
+  document.getElementById("monedero-objetivo").textContent = `${OBJETIVO_BOTE} €`;
+  const pct = Math.min(100, Math.round((totalPagado / OBJETIVO_BOTE) * 100));
+  document.getElementById("monedero-barra").style.width = `${pct}%`;
+
+  if (state.monedero.length === 0) {
+    cont.innerHTML = `<div class="card"><p class="hint">Aún no hay movimientos registrados en el monedero.</p></div>`;
+    return;
+  }
+
+  cont.innerHTML = state.monedero.map((m) => `
+    <div class="item-card">
+      <div class="item-header">
+        <span class="item-title">${escapeHtml(m.familia_nombre)} — ${m.cantidad} €</span>
+        <span class="pill ${m.estado === 'Pagado' ? '' : 'warn'}">${m.estado === 'Pagado' ? '✅ Pagado' : '⏳ Pendiente'}</span>
+      </div>
+      <div class="item-meta">
+        Método: <strong>${escapeHtml(m.metodo)}</strong> ${m.notas ? `· ${escapeHtml(m.notas)}` : ""}
+      </div>
+      <div class="item-actions">
+        <button class="btn-sm" onclick="alternarPago('${m.id}', '${m.estado}')">
+          ${m.estado === 'Pagado' ? 'Marcar pendiente' : '✅ Confirmar pago'}
+        </button>
+        <button class="btn-sm btn-danger" onclick="borrarRegistro('monedero', '${m.id}')">🗑️</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+window.alternarPago = async (id, estadoActual) => {
+  const nuevo = estadoActual === "Pagado" ? "Pendiente" : "Pagado";
+  await db.from("monedero").update({ estado: nuevo }).eq("id", id);
+  cargarTodo();
+};
+
+// =======================================================
+// 8. MÓDULO IDEAS, COMIDAS Y COCHES
+// =======================================================
+document.getElementById("form-idea").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    categoria: document.getElementById("idea-categoria").value,
+    autor: document.getElementById("idea-autor").value.trim(),
+    titulo: document.getElementById("idea-titulo").value.trim(),
+    descripcion: document.getElementById("idea-desc").value.trim()
+  };
+  await db.from("ideas").insert([payload]);
+  e.target.reset();
+  actualizarLabelUsuario();
+  cargarTodo();
+});
+
+document.querySelectorAll(".filter-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.filtroIdea = btn.dataset.cat;
+    renderIdeas();
+  });
+});
+
+function renderIdeas() {
+  const cont = document.getElementById("lista-ideas");
+  const filtradas = state.filtroIdea === "TODAS"
+    ? state.ideas
+    : state.ideas.filter((i) => i.categoria === state.filtroIdea);
+
+  if (filtradas.length === 0) {
+    cont.innerHTML = `<div class="card"><p class="hint">No hay aportaciones en esta categoría todavía. ¡Propón algo arriba!</p></div>`;
+    return;
+  }
+
+  cont.innerHTML = filtradas.map((i) => `
+    <div class="item-card">
+      <div class="item-header">
+        <span class="item-title">${escapeHtml(i.titulo)}</span>
+        <span class="pill cat">${escapeHtml(i.categoria)}</span>
+      </div>
+      <div class="item-meta">
+        ${i.descripcion ? `${escapeHtml(i.descripcion)}<br>` : ""}
+        Propuesto por: <strong>${escapeHtml(i.autor || "Anónimo")}</strong>
+      </div>
+      <div class="item-actions">
+        <button class="btn-sm" onclick="sumarVoto('ideas', '${i.id}', ${i.votos})">👍 Apoyar / Me apunto (${i.votos})</button>
+        <button class="btn-sm btn-danger" onclick="borrarRegistro('ideas', '${i.id}')">🗑️</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+// =======================================================
+// UTILIDADES COMUNES
+// =======================================================
+window.sumarVoto = async (tabla, id, votosActuales) => {
+  await db.from(tabla).update({ votos: Number(votosActuales || 0) + 1 }).eq("id", id);
+  cargarTodo();
+};
+
+window.borrarRegistro = async (tabla, id) => {
+  if (!confirm("¿Seguro que quieres borrar este elemento?")) return;
+  await db.from(tabla).delete().eq("id", id);
+  cargarTodo();
+};
+
+// Arrancar si ya metió la clave antes
+iniciarSesionSiGuardada();

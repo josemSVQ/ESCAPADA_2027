@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Escapada Rural 2027 · Centro de Mando</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <!-- Pantalla de acceso con clave del grupo -->
+  <div id="gate-screen" class="gate-overlay">
+    <div class="gate-card">
+      <div class="gate-icon">🏡</div>
+      <h1>Escapada Rural 2027</h1>
+      <p>Introduce la clave del grupo para entrar al planificador del viaje.</p>
+      <form id="gate-form">
+        <input type="password" id="gate-input" placeholder="Clave del grupo (ej. RURAL2027)" required />
+        <button type="submit" class="btn-primary">Entrar al viaje</button>
+      </form>
+      <p id="gate-error" class="error-msg hidden">Clave incorrecta. Pídela por el grupo de WhatsApp.</p>
+    </div>
+  </div>
+
+  <!-- Aplicación principal -->
+  <div id="app-container" class="hidden">
+    <header class="hero">
+      <div class="hero-top">
+        <span class="badge-fase">🟢 Fase 1: Cuadrando familias y fechas</span>
+        <button id="btn-cambiar-usuario" class="btn-ghost" title="Cambiar quién soy">👤 <span id="usuario-activo-label">Sin identificar</span></button>
+      </div>
+      <h1>🏡 Escapada Rural 2027</h1>
+      <p class="subtitle">Organización conjunta: familias, fechas, casas, bote y planes</p>
+
+      <!-- Resumen inteligente en tiempo real -->
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-num" id="stat-familias">0</span>
+          <span class="stat-label">Familias / Grupos</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-num" id="stat-camas">0</span>
+          <span class="stat-label">Camas (Adultos+Niños)</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-num" id="stat-extras">0 👶 · 0 🐶</span>
+          <span class="stat-label">Bebés y Mascotas</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-num" id="stat-bote">0 €</span>
+          <span class="stat-label">En el Monedero</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navegación por pestañas -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="tab-familias">👨‍👩‍👧‍👦 Amigos y Familias</button>
+      <button class="tab-btn" data-tab="tab-fechas">📅 Fechas</button>
+      <button class="tab-btn" data-tab="tab-casas">🏠 Casas</button>
+      <button class="tab-btn" data-tab="tab-monedero">💰 Monedero</button>
+      <button class="tab-btn" data-tab="tab-ideas">💡 Ideas y Logística</button>
+    </nav>
+
+    <main class="container">
+
+      <!-- PESTAÑA 1: AMIGOS Y FAMILIAS -->
+      <section id="tab-familias" class="tab-content active">
+        <div class="card">
+          <h2>Añadirnos al viaje</h2>
+          <p class="hint">Apunta tu unidad familiar o grupo. Los niños cuentan para cama; los bebés (cuna) y mascotas se contabilizan aparte.</p>
+          <form id="form-familia" class="form-grid">
+            <div class="field full">
+              <label>Nombre (ej. Jose Miguel y familia / Carlos)</label>
+              <input type="text" id="fam-nombre" placeholder="Tu nombre o familia" required />
+            </div>
+            <div class="field">
+              <label>Adultos</label>
+              <input type="number" id="fam-adultos" min="1" max="15" value="2" required />
+            </div>
+            <div class="field">
+              <label>Niños (necesitan cama)</label>
+              <input type="number" id="fam-ninos" min="0" max="15" value="0" />
+            </div>
+            <div class="field">
+              <label>Bebés (cuna / colecho)</label>
+              <input type="number" id="fam-bebes" min="0" max="10" value="0" />
+            </div>
+            <div class="field">
+              <label>Mascotas 🐶</label>
+              <input type="number" id="fam-mascotas" min="0" max="10" value="0" />
+            </div>
+            <div class="field">
+              <label>Estado</label>
+              <select id="fam-estado">
+                <option value="Confirmado">✅ Voy seguro</option>
+                <option value="Depende de fechas">🤔 Depende de fechas</option>
+                <option value="Solo visita">👋 Solo visita un día</option>
+              </select>
+            </div>
+            <div class="field full">
+              <label>Alergias, intolerancias o edades de los niños (opcional)</label>
+              <input type="text" id="fam-alergias" placeholder="Ej. 1 niño de 5 años, sin gluten, alergia frutos secos..." />
+            </div>
+            <div class="field full">
+              <button type="submit" class="btn-primary">Guardar en la lista</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="resumen-alergias" class="alert-box hidden"></div>
+        <div id="lista-familias" class="cards-list"></div>
+      </section>
+
+      <!-- PESTAÑA 2: FECHAS -->
+      <section id="tab-fechas" class="tab-content">
+        <div class="card">
+          <h2>Proponer fechas o puente</h2>
+          <form id="form-fecha" class="form-inline">
+            <input type="text" id="fecha-etiqueta" placeholder="Ej. Puente de Mayo 2027 (30 abr - 3 may)" required />
+            <button type="submit" class="btn-primary">Añadir fecha</button>
+          </form>
+        </div>
+        <div id="lista-fechas" class="cards-list"></div>
+      </section>
+
+      <!-- PESTAÑA 3: CASAS RURALES -->
+      <section id="tab-casas" class="tab-content">
+        <div class="card">
+          <h2>Proponer casa rural</h2>
+          <form id="form-casa" class="form-grid">
+            <div class="field">
+              <label>Nombre de la casa</label>
+              <input type="text" id="casa-nombre" placeholder="Ej. Cortijo El Roble" required />
+            </div>
+            <div class="field">
+              <label>Zona / Sierra</label>
+              <input type="text" id="casa-zona" placeholder="Ej. Sierra de Aracena / Cazorla" required />
+            </div>
+            <div class="field full">
+              <label>Enlace (EscapadaRural, Airbnb, Booking...)</label>
+              <input type="url" id="casa-url" placeholder="https://..." />
+            </div>
+            <div class="field">
+              <label>Precio total estancia (€)</label>
+              <input type="number" id="casa-precio" min="0" step="10" placeholder="1200" required />
+            </div>
+            <div class="field">
+              <label>Capacidad máxima (plazas)</label>
+              <input type="number" id="casa-capacidad" min="1" placeholder="16" required />
+            </div>
+            <div class="field full">
+              <label>Extras clave</label>
+              <input type="text" id="casa-extras" placeholder="Barbacoa, chimenea, admite perros, jardín cerrado..." />
+            </div>
+            <div class="field full">
+              <button type="submit" class="btn-primary">Añadir casa candidata</button>
+            </div>
+          </form>
+        </div>
+        <div id="lista-casas" class="cards-list"></div>
+      </section>
+
+      <!-- PESTAÑA 4: MONEDERO -->
+      <section id="tab-monedero" class="tab-content">
+        <div class="card">
+          <h2>Estado del Monedero / Bote</h2>
+          <div class="progress-wrapper">
+            <div class="progress-info">
+              <span>Recaudado: <strong id="monedero-total">0 €</strong></span>
+              <span>Objetivo señal: <strong id="monedero-objetivo">600 €</strong></span>
+            </div>
+            <div class="progress-bar">
+              <div id="monedero-barra" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <details class="rules-details">
+            <summary>📜 Ver reglas del monedero (qué pasa si alguien se cae)</summary>
+            <ul>
+              <li><strong>Aportación inicial:</strong> 50 € por adulto (niños y bebés exentos en la señal) para tener fondo y reservar rápido cuando salga buena casa.</li>
+              <li><strong>Baja antes de reservar:</strong> Se devuelve el 100% del dinero adelantado.</li>
+              <li><strong>Baja después de reservar:</strong> Si entra otra familia/amigo a cubrir la plaza, se devuelve íntegro. Si no hay sustituto, la señal cubre la parte proporcional comprometida de la casa.</li>
+              <li><strong>Custodia:</strong> El bote se guarda en cuenta/bolsillo común del tesorero y cada movimiento queda registrado aquí abajo.</li>
+            </ul>
+          </details>
+
+          <h3>Registrar aportación</h3>
+          <form id="form-monedero" class="form-grid">
+            <div class="field">
+              <label>Familia / Amigo</label>
+              <input type="text" id="mon-familia" placeholder="Nombre" required />
+            </div>
+            <div class="field">
+              <label>Cantidad (€)</label>
+              <input type="number" id="mon-cantidad" min="1" step="5" value="50" required />
+            </div>
+            <div class="field">
+              <label>Método</label>
+              <select id="mon-metodo">
+                <option value="Bizum">Bizum</option>
+                <option value="Revolut">Revolut</option>
+                <option value="Transferencia">Transferencia</option>
+                <option value="Efectivo">Efectivo</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Estado</label>
+              <select id="mon-estado">
+                <option value="Pagado">✅ Pagado</option>
+                <option value="Pendiente">⏳ Pendiente</option>
+              </select>
+            </div>
+            <div class="field full">
+              <label>Nota (opcional)</label>
+              <input type="text" id="mon-notas" placeholder="Ej. Señal 2 adultos" />
+            </div>
+            <div class="field full">
+              <button type="submit" class="btn-primary">Registrar en el bote</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="lista-monedero" class="cards-list"></div>
+      </section>
+
+      <!-- PESTAÑA 5: IDEAS, COMIDAS Y COCHES -->
+      <section id="tab-ideas" class="tab-content">
+        <div class="card">
+          <h2>Buzón de ideas, comidas, coches y checklist</h2>
+          <form id="form-idea" class="form-grid">
+            <div class="field">
+              <label>Categoría</label>
+              <select id="idea-categoria">
+                <option value="Plan / Actividad">🥾 Plan / Actividad</option>
+                <option value="Comida / Compra">🥩 Comida / Compra</option>
+                <option value="Coche / Viaje">🚗 Coche / Viaje</option>
+                <option value="Qué no olvidar">🎒 Qué no olvidar</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Tu nombre</label>
+              <input type="text" id="idea-autor" placeholder="Quién lo propone" required />
+            </div>
+            <div class="field full">
+              <label>Título</label>
+              <input type="text" id="idea-titulo" placeholder="Ej. Barbacoa sábado mediodía / Ruta senderismo / Salgo con 2 plazas libres" required />
+            </div>
+            <div class="field full">
+              <label>Detalles (opcional)</label>
+              <input type="text" id="idea-desc" placeholder="Horarios, cosas que llevar, nivel para niños..." />
+            </div>
+            <div class="field full">
+              <button type="submit" class="btn-primary">Publicar aportación</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="filter-bar">
+          <button class="filter-btn active" data-cat="TODAS">Todas</button>
+          <button class="filter-btn" data-cat="Plan / Actividad">🥾 Planes</button>
+          <button class="filter-btn" data-cat="Comida / Compra">🥩 Comidas</button>
+          <button class="filter-btn" data-cat="Coche / Viaje">🚗 Coches</button>
+          <button class="filter-btn" data-cat="Qué no olvidar">🎒 Checklist</button>
+        </div>
+
+        <div id="lista-ideas" class="cards-list"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
