@@ -27,6 +27,17 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+function formatearFecha(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleString("es-ES", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
 // =======================================================
 // 1. ACCESO CON CLAVE DEL GRUPO
 // =======================================================
@@ -203,7 +214,7 @@ function renderFamilias() {
         ${f.alergias ? `<br>📝 <em>${escapeHtml(f.alergias)}</em>` : ""}
       </div>
       <div class="item-actions">
-        <button class="btn-sm" onclick="seleccionarComoYo('${escapeHtml(f.nombre)}')">
+        <button class="btn-sm" onclick="seleccionarComoYo('${escapeHtml(f.nombre).replace(/'/g, "\\'")}')">
           ${state.usuarioActivo === f.nombre ? "✅ Soy yo" : "👤 Soy yo"}
         </button>
         <button class="btn-sm btn-danger" onclick="borrarRegistro('familias', '${f.id}')">🗑️ Quitar</button>
@@ -486,7 +497,7 @@ function renderIdeas() {
 }
 
 // =======================================================
-// 9. COMENTARIOS POR APARTADO
+// 9. COMENTARIOS POR APARTADO (CON FECHA Y RESPONDER)
 // =======================================================
 document.querySelectorAll(".form-comentario").forEach((form) => {
   form.addEventListener("submit", async (e) => {
@@ -509,6 +520,15 @@ document.querySelectorAll(".form-comentario").forEach((form) => {
   });
 });
 
+window.responderComentario = (apartado, autor) => {
+  const form = document.querySelector(`.form-comentario[data-apartado="${apartado}"]`);
+  if (!form) return;
+  const textoInput = form.querySelector(".com-texto");
+  textoInput.value = `@${autor}: `;
+  textoInput.focus();
+  form.scrollIntoView({ behavior: "smooth", block: "center" });
+};
+
 function renderComentariosApartado(apartado, contenedorId) {
   const cont = document.getElementById(contenedorId);
   if (!cont) return;
@@ -523,11 +543,13 @@ function renderComentariosApartado(apartado, contenedorId) {
     <div class="item-card">
       <div class="item-header">
         <span class="item-title">💬 ${escapeHtml(c.autor)}</span>
+        <span class="pill">${formatearFecha(c.created_at)}</span>
       </div>
       <div class="item-meta">
         ${escapeHtml(c.texto)}
       </div>
       <div class="item-actions">
+        <button class="btn-sm" onclick="responderComentario('${apartado}', '${escapeHtml(c.autor).replace(/'/g, "\\'")}')">↩️ Responder</button>
         <button class="btn-sm btn-danger" onclick="borrarRegistro('comentarios', '${c.id}')">🗑️ Borrar</button>
       </div>
     </div>
