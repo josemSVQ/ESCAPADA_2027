@@ -6,6 +6,23 @@ const SUPABASE_KEY = "sb_publishable_6hguXUk0zhIMKEMcMiiZHg_pFqR6drU";
 const CLAVE_GRUPO = "RURAL2027"; // Clave que pasarás a tus amigos por WhatsApp
 const OBJETIVO_BOTE = 600;       // Objetivo inicial de señal en €
 
+const FASE_ACTUAL = 1; // Cambiar a 2 cuando se confirme fecha y casa
+const CONFIG_FASE_2 = {
+  fechaDefinitiva: "2027-05-01",
+  casaNombre: "Por confirmar",
+  horarios: "Entrada 17:00 · Salida 12:00",
+  mapsUrl: "https://maps.google.com",
+  habitaciones: [
+    { cuarto: "Habitación 1 (Matrimonio)", asignado: "Por asignar" },
+    { cuarto: "Habitación 2 (Familiar + cuna)", asignado: "Por asignar" }
+  ],
+  menu: [
+    { turno: "Viernes cena", encargado: "Por asignar" },
+    { turno: "Sábado comida / barbacoa", encargado: "Por asignar" },
+    { turno: "Domingo desayuno", encargado: "Por asignar" }
+  ]
+};
+
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Estado global en memoria
@@ -38,6 +55,38 @@ function formatearFecha(iso) {
   });
 }
 
+function inicializarFase2() {
+  const panel = document.getElementById("fase2-panel");
+  const badge = document.querySelector(".badge-fase");
+  if (!panel) return;
+
+  if (FASE_ACTUAL < 2) {
+    panel.classList.add("hidden");
+    return;
+  }
+
+  panel.classList.remove("hidden");
+  if (badge) badge.textContent = "🟡 Fase 2: Reserva, habitaciones y logística";
+
+  const dias = Math.max(
+    0,
+    Math.ceil((new Date(CONFIG_FASE_2.fechaDefinitiva) - new Date()) / 86400000)
+  );
+  document.getElementById("f2-resumen").textContent =
+    `${CONFIG_FASE_2.casaNombre} · ${CONFIG_FASE_2.horarios}`;
+  document.getElementById("f2-cuenta-atras").innerHTML =
+    `<strong>Días restantes:</strong> ${dias} días`;
+  document.getElementById("f2-maps").href = CONFIG_FASE_2.mapsUrl;
+
+  document.getElementById("f2-habitaciones").innerHTML = CONFIG_FASE_2.habitaciones
+    .map((h) => `<div class="item-card"><strong>${escapeHtml(h.cuarto)}</strong>: ${escapeHtml(h.asignado)}</div>`)
+    .join("");
+
+  document.getElementById("f2-menu").innerHTML = CONFIG_FASE_2.menu
+    .map((m) => `<div class="item-card"><strong>${escapeHtml(m.turno)}</strong>: ${escapeHtml(m.encargado)}</div>`)
+    .join("");
+}
+
 // =======================================================
 // 1. ACCESO CON CLAVE DEL GRUPO
 // =======================================================
@@ -49,6 +98,7 @@ function iniciarSesionSiGuardada() {
     gateScreen.classList.add("hidden");
     appContainer.classList.remove("hidden");
     actualizarLabelUsuario();
+    inicializarFase2();
     cargarTodo();
   }
 }
