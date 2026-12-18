@@ -1,13 +1,14 @@
 // =======================================================
-// CONFIGURACIÓN DE TU PROYECTO (CAMBIA SOLO LA CLAVE)
+// CONFIGURACIÓN DE TU PROYECTO (CAMBIA SOLO LAS CLAVES)
 // =======================================================
 const SUPABASE_URL = "https://rzorlcsjkfhhtqpvehin.supabase.co";
 const SUPABASE_KEY = "sb_publishable_6hguXUk0zhIMKEMcMiiZHg_pFqR6drU";
-const CLAVE_GRUPO = "RURAL2027"; // Clave que pasarás a tus amigos por WhatsApp
-const OBJETIVO_BOTE = 600;       // Objetivo inicial de señal en €
+const CLAVE_GRUPO = "RURAL2027"; // Clave para tus amigos
+const CLAVE_ADMIN = "ADMIN2027"; // Clave solo para ti (botón Ajustes)
 
-const FASE_ACTUAL = 1; // Cambiar a 2 cuando se confirme fecha y casa
-const CONFIG_FASE_2 = {
+let OBJETIVO_BOTE = 600;
+let FASE_ACTUAL = 1;
+let CONFIG_FASE_2 = {
   fechaDefinitiva: "2027-05-01",
   casaNombre: "Por confirmar",
   horarios: "Entrada 17:00 · Salida 12:00",
@@ -62,6 +63,7 @@ function inicializarFase2() {
 
   if (FASE_ACTUAL < 2) {
     panel.classList.add("hidden");
+    if (badge) badge.textContent = "🟢 Fase 1: Cuadrando familias y fechas";
     return;
   }
 
@@ -98,7 +100,6 @@ function iniciarSesionSiGuardada() {
     gateScreen.classList.add("hidden");
     appContainer.classList.remove("hidden");
     actualizarLabelUsuario();
-    inicializarFase2();
     cargarTodo();
   }
 }
@@ -138,6 +139,47 @@ document.getElementById("btn-cambiar-usuario").addEventListener("click", () => {
   }
 });
 
+// Botón de Ajustes de organizador (cambiar Fase 1 <-> Fase 2 en vivo)
+const btnAjustes = document.getElementById("btn-ajustes");
+if (btnAjustes) {
+  btnAjustes.addEventListener("click", async () => {
+    const clave = prompt("Clave de organizador para editar ajustes:");
+    if (!clave || clave.trim().toUpperCase() !== CLAVE_ADMIN.toUpperCase()) {
+      if (clave !== null) alert("Clave de organizador incorrecta.");
+      return;
+    }
+
+    const nuevaFase = prompt("Fase actual (escribe 1 o 2):", String(FASE_ACTUAL));
+    if (nuevaFase === null) return;
+    const faseNum = Number(nuevaFase) === 2 ? 2 : 1;
+
+    const nuevaFecha = prompt("Fecha definitiva (AAAA-MM-DD):", CONFIG_FASE_2.fechaDefinitiva) ?? CONFIG_FASE_2.fechaDefinitiva;
+    const nuevaCasa = prompt("Nombre de la casa:", CONFIG_FASE_2.casaNombre) ?? CONFIG_FASE_2.casaNombre;
+    const nuevosHorarios = prompt("Horarios:", CONFIG_FASE_2.horarios) ?? CONFIG_FASE_2.horarios;
+    const nuevoMaps = prompt("Enlace de Google Maps:", CONFIG_FASE_2.mapsUrl) ?? CONFIG_FASE_2.mapsUrl;
+    const nuevoBote = prompt("Objetivo del monedero (€):", String(OBJETIVO_BOTE));
+
+    const payload = {
+      id: "principal",
+      fase: faseNum,
+      fecha_definitiva: nuevaFecha.trim(),
+      casa_nombre: nuevaCasa.trim(),
+      horarios: nuevosHorarios.trim(),
+      maps_url: nuevoMaps.trim(),
+      objetivo_bote: Number(nuevoBote) > 0 ? Number(nuevoBote) : OBJETIVO_BOTE,
+      updated_at: new Date().toISOString()
+    };
+
+    const { error } = await db.from("config_viaje").upsert([payload]);
+    if (error) {
+      alert("Error al guardar en Supabase: " + error.message);
+      return;
+    }
+    alert(`¡Ajustes guardados! Ahora está activa la Fase ${faseNum}.`);
+    cargarTodo();
+  });
+}
+
 // =======================================================
 // 2. NAVEGACIÓN POR PESTAÑAS
 // =======================================================
@@ -154,15 +196,25 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 // 3. CARGA DE DATOS DESDE SUPABASE
 // =======================================================
 async function cargarTodo() {
-  const [resFam, resFec, resVot, resCas, resMon, resIde, resCom] = await Promise.all([
+  const [resFam, resFec, resVot, resCas, resMon, resIde, resCom, resCfg] = await Promise.all([
     db.from("familias").select("*").order("created_at", { ascending: true }),
     db.from("fechas").select("*").order("created_at", { ascending: true }),
     db.from("votos_fechas").select("*"),
     db.from("casas").select("*").order("votos", { ascending: false }),
     db.from("monedero").select("*").order("created_at", { ascending: false }),
     db.from("ideas").select("*").order("votos", { ascending: false }),
-    db.from("comentarios").select("*").order("created_at", { ascending: false })
+    db.from("comentarios").select("*").order("created_at", { ascending: false }),
+    db.from("config_viaje").select("*").eq("id", "principal").maybeSingle()
   ]);
+
+  if (resCfg && resCfg.data) {
+    FASE_ACTUAL = Number(resCfg.data.fase || 1);
+    OBJETIVO_BOTE = Number(resCfg.data.objetivo_bote || 600);
+    CONFIG_FASE_2.fechaDefinitiva = resCfg.data.fecha_definitiva || CONFIG_FASE_2.fechaDefinitiva;
+    CONFIG_FASE_2.casaNombre = resCfg.data.casa_nombre || CONFIG_FASE_2.casaNombre;
+    CONFIG_FASE_2.horarios = resCfg.data.horarios || CONFIG_FASE_2.horarios;
+    CONFIG_FASE_2.mapsUrl = resCfg.data.maps_url || CONFIG_FASE_2.mapsUrl;
+  }
 
   state.familias = resFam.data || [];
   state.fechas = resFec.data || [];
@@ -172,6 +224,7 @@ async function cargarTodo() {
   state.ideas = resIde.data || [];
   state.comentarios = resCom.data || [];
 
+  inicializarFase2();
   renderResumenGlobal();
   renderFamilias();
   renderFechas();
