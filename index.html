@@ -20,7 +20,7 @@
       <h1>Escapada Rural 2027</h1>
       <p>Introduce la clave del grupo para entrar al planificador del viaje.</p>
       <form id="gate-form">
-        <input type="password" id="gate-input" placeholder="Clave del grupo (ej. RURAL2027)" required />
+        <input type="password" id="gate-input" placeholder="Clave del grupo" required />
         <button type="submit" class="btn-primary">Entrar al viaje</button>
       </form>
       <p id="gate-error" class="error-msg hidden">Clave incorrecta. Pídela por el grupo de WhatsApp.</p>
@@ -403,22 +403,22 @@
   </div>
 
   <!-- FASE 2 (preparada y oculta hasta cambiar FASE_ACTUAL a 2) -->
-<section id="fase2-panel" class="container hidden">
-  <div class="card">
-    <h2>🎉 Viaje Confirmado</h2>
-    <p id="f2-resumen" class="hint"></p>
-    <p id="f2-cuenta-atras"><strong>Días restantes:</strong> —</p>
-    <a id="f2-maps" href="#" target="_blank" rel="noopener" class="btn-sm">📍 Ver en Google Maps</a>
-  </div>
-  <div class="card">
-    <h3>🛏️ Reparto de habitaciones</h3>
-    <div id="f2-habitaciones" class="cards-list"></div>
-  </div>
-  <div class="card">
-    <h3>🍽️ Menú por turnos</h3>
-    <div id="f2-menu" class="cards-list"></div>
-  </div>
-</section>
+  <section id="fase2-panel" class="container hidden">
+    <div class="card">
+      <h2>🎉 Viaje Confirmado</h2>
+      <p id="f2-resumen" class="hint"></p>
+      <p id="f2-cuenta-atras"><strong>Días restantes:</strong> —</p>
+      <a id="f2-maps" href="#" target="_blank" rel="noopener" class="btn-sm">📍 Ver en Google Maps</a>
+    </div>
+    <div class="card">
+      <h3>🛏️ Reparto de habitaciones</h3>
+      <div id="f2-habitaciones" class="cards-list"></div>
+    </div>
+    <div class="card">
+      <h3>🍽️ Menú por turnos</h3>
+      <div id="f2-menu" class="cards-list"></div>
+    </div>
+  </section>
   <script src="app.js"></script>
 </body>
 </html>
