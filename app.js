@@ -56,6 +56,66 @@ function formatearFecha(iso) {
   });
 }
 
+// =======================================================
+// AVISOS EN TIEMPO REAL (SUPABASE REALTIME + TOAST)
+// =======================================================
+let toastTimer = null;
+let rtChannel = null;
+let ignorarSiguienteEventoLocal = false;
+
+function mostrarToast(mensaje) {
+  const el = document.getElementById("rt-toast");
+  if (!el) return;
+  el.textContent = mensaje;
+  el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.add("hidden");
+  }, 3500);
+}
+
+const ETIQUETAS_TABLA = {
+  familias: "Familias",
+  fechas: "Fechas",
+  votos_fechas: "Votos de fechas",
+  casas: "Casas",
+  monedero: "Monedero",
+  ideas: "Ideas",
+  comentarios: "Comentarios",
+  config_viaje: "Ajustes del viaje"
+};
+
+function iniciarRealtime() {
+  if (rtChannel) return;
+
+  const tablas = Object.keys(ETIQUETAS_TABLA);
+  rtChannel = db.channel("escapada-realtime");
+
+  tablas.forEach((tabla) => {
+    rtChannel.on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: tabla },
+      (payload) => {
+        cargarTodo();
+        if (ignorarSiguienteEventoLocal) {
+          ignorarSiguienteEventoLocal = false;
+          return;
+        }
+        const nombreTabla = ETIQUETAS_TABLA[tabla] || tabla;
+        const accion =
+          payload.eventType === "INSERT"
+            ? "Nuevo registro"
+            : payload.eventType === "DELETE"
+              ? "Elemento eliminado"
+              : "Actualización";
+        mostrarToast(`🔔 ${accion} en ${nombreTabla}`);
+      }
+    );
+  });
+
+  rtChannel.subscribe();
+}
+
 function inicializarFase2() {
   const panel = document.getElementById("fase2-panel");
   const badge = document.querySelector(".badge-fase");
@@ -101,6 +161,7 @@ function iniciarSesionSiGuardada() {
     appContainer.classList.remove("hidden");
     actualizarLabelUsuario();
     cargarTodo();
+    iniciarRealtime();
   }
 }
 
@@ -170,8 +231,10 @@ if (btnAjustes) {
       updated_at: new Date().toISOString()
     };
 
+    ignorarSiguienteEventoLocal = true;
     const { error } = await db.from("config_viaje").upsert([payload]);
     if (error) {
+      ignorarSiguienteEventoLocal = false;
       alert("Error al guardar en Supabase: " + error.message);
       return;
     }
@@ -275,6 +338,7 @@ document.getElementById("form-familia").addEventListener("submit", async (e) => 
     alergias: document.getElementById("fam-alergias").value.trim()
   };
 
+  ignorarSiguienteEventoLocal = true;
   await db.from("familias").insert([payload]);
   if (!state.usuarioActivo) {
     state.usuarioActivo = nombre;
@@ -340,6 +404,7 @@ window.seleccionarComoYo = (nombre) => {
 document.getElementById("form-fecha").addEventListener("submit", async (e) => {
   e.preventDefault();
   const etiqueta = document.getElementById("fecha-etiqueta").value.trim();
+  ignorarSiguienteEventoLocal = true;
   await db.from("fechas").insert([{ etiqueta, propuesto_por: state.usuarioActivo }]);
   e.target.reset();
   cargarTodo();
@@ -405,6 +470,7 @@ window.votarFecha = async (fechaId, disponibilidad) => {
     (v) => v.fecha_id === fechaId && v.familia_nombre === quien
   );
 
+  ignorarSiguienteEventoLocal = true;
   if (existente) {
     if (existente.disponibilidad === disponibilidad) {
       await db.from("votos_fechas").delete().eq("id", existente.id);
@@ -418,6 +484,7 @@ window.votarFecha = async (fechaId, disponibilidad) => {
 };
 
 window.quitarVotoFecha = async (votoId) => {
+  ignorarSiguienteEventoLocal = true;
   await db.from("votos_fechas").delete().eq("id", votoId);
   cargarTodo();
 };
@@ -436,6 +503,7 @@ document.getElementById("form-casa").addEventListener("submit", async (e) => {
     extras: document.getElementById("casa-extras").value.trim(),
     propuesto_por: state.usuarioActivo
   };
+  ignorarSiguienteEventoLocal = true;
   await db.from("casas").insert([payload]);
   e.target.reset();
   cargarTodo();
@@ -491,6 +559,7 @@ document.getElementById("form-monedero").addEventListener("submit", async (e) =>
     estado: document.getElementById("mon-estado").value,
     notas: document.getElementById("mon-notas").value.trim()
   };
+  ignorarSiguienteEventoLocal = true;
   await db.from("monedero").insert([payload]);
   e.target.reset();
   document.getElementById("mon-cantidad").value = 50;
@@ -535,6 +604,7 @@ function renderMonedero() {
 
 window.alternarPago = async (id, estadoActual) => {
   const nuevo = estadoActual === "Pagado" ? "Pendiente" : "Pagado";
+  ignorarSiguienteEventoLocal = true;
   await db.from("monedero").update({ estado: nuevo }).eq("id", id);
   cargarTodo();
 };
@@ -550,6 +620,7 @@ document.getElementById("form-idea").addEventListener("submit", async (e) => {
     titulo: document.getElementById("idea-titulo").value.trim(),
     descripcion: document.getElementById("idea-desc").value.trim()
   };
+  ignorarSiguienteEventoLocal = true;
   await db.from("ideas").insert([payload]);
   e.target.reset();
   actualizarLabelUsuario();
@@ -612,6 +683,7 @@ document.querySelectorAll(".form-comentario").forEach((form) => {
     const texto = textoInput.value.trim();
     if (!autor || !texto) return;
 
+    ignorarSiguienteEventoLocal = true;
     await db.from("comentarios").insert([{ apartado, autor, texto }]);
     if (!state.usuarioActivo) {
       state.usuarioActivo = autor;
@@ -688,6 +760,7 @@ window.alternarVoto = async (tabla, storageKey, id, votosActuales) => {
   const yaMarcado = lista.includes(idStr);
   const actual = Number(votosActuales || 0);
 
+  ignorarSiguienteEventoLocal = true;
   if (yaMarcado) {
     const nuevaLista = lista.filter((item) => item !== idStr);
     localStorage.setItem(storageKey, JSON.stringify(nuevaLista));
@@ -701,12 +774,14 @@ window.alternarVoto = async (tabla, storageKey, id, votosActuales) => {
 };
 
 window.sumarVoto = async (tabla, id, votosActuales) => {
+  ignorarSiguienteEventoLocal = true;
   await db.from(tabla).update({ votos: Number(votosActuales || 0) + 1 }).eq("id", id);
   cargarTodo();
 };
 
 window.borrarRegistro = async (tabla, id) => {
   if (!confirm("¿Seguro que quieres borrar este elemento?")) return;
+  ignorarSiguienteEventoLocal = true;
   await db.from(tabla).delete().eq("id", id);
   cargarTodo();
 };
