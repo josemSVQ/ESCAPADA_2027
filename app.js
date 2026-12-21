@@ -4,7 +4,7 @@
 const SUPABASE_URL = "https://rzorlcsjkfhhtqpvehin.supabase.co";
 const SUPABASE_KEY = "sb_publishable_6hguXUk0zhIMKEMcMiiZHg_pFqR6drU";
 const CLAVE_GRUPO = "RURAL2027"; // Clave para tus amigos
-const CLAVE_ADMIN = "ADMIN2027"; // Clave solo para ti (botón Ajustes)
+const CLAVE_ADMIN = "ADMIN2027"; // Clave solo para ti (Ajustes y acciones protegidas)
 
 let OBJETIVO_BOTE = 600;
 let FASE_ACTUAL = 1;
@@ -33,6 +33,7 @@ let state = {
   votosFechas: [],
   casas: [],
   monedero: [],
+  gastos: [],
   ideas: [],
   comentarios: [],
   filtroIdea: "TODAS",
@@ -54,6 +55,20 @@ function formatearFecha(iso) {
     hour: "2-digit",
     minute: "2-digit"
   });
+}
+
+function formatearEur(num) {
+  return `${Number(num || 0).toFixed(2).replace(".", ",")} €`;
+}
+
+function pedirClaveAdmin() {
+  const clave = prompt("Clave de organizador requerida:");
+  if (clave === null) return false;
+  if (clave.trim().toUpperCase() !== CLAVE_ADMIN.toUpperCase()) {
+    alert("Clave de organizador incorrecta.");
+    return false;
+  }
+  return true;
 }
 
 // =======================================================
@@ -80,6 +95,7 @@ const ETIQUETAS_TABLA = {
   votos_fechas: "Votos de fechas",
   casas: "Casas",
   monedero: "Monedero",
+  gastos_compartidos: "Gastos compartidos",
   ideas: "Ideas",
   comentarios: "Comentarios",
   config_viaje: "Ajustes del viaje"
@@ -187,6 +203,10 @@ function actualizarLabelUsuario() {
         input.value = state.usuarioActivo;
       }
     });
+    const selPagador = document.getElementById("gasto-pagador");
+    if (selPagador && Array.from(selPagador.options).some((o) => o.value === state.usuarioActivo)) {
+      selPagador.value = state.usuarioActivo;
+    }
   }
 }
 
@@ -204,11 +224,7 @@ document.getElementById("btn-cambiar-usuario").addEventListener("click", () => {
 const btnAjustes = document.getElementById("btn-ajustes");
 if (btnAjustes) {
   btnAjustes.addEventListener("click", async () => {
-    const clave = prompt("Clave de organizador para editar ajustes:");
-    if (!clave || clave.trim().toUpperCase() !== CLAVE_ADMIN.toUpperCase()) {
-      if (clave !== null) alert("Clave de organizador incorrecta.");
-      return;
-    }
+    if (!pedirClaveAdmin()) return;
 
     const nuevaFase = prompt("Fase actual (escribe 1 o 2):", String(FASE_ACTUAL));
     if (nuevaFase === null) return;
@@ -259,12 +275,13 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 // 3. CARGA DE DATOS DESDE SUPABASE
 // =======================================================
 async function cargarTodo() {
-  const [resFam, resFec, resVot, resCas, resMon, resIde, resCom, resCfg] = await Promise.all([
+  const [resFam, resFec, resVot, resCas, resMon, resGas, resIde, resCom, resCfg] = await Promise.all([
     db.from("familias").select("*").order("created_at", { ascending: true }),
     db.from("fechas").select("*").order("created_at", { ascending: true }),
     db.from("votos_fechas").select("*"),
     db.from("casas").select("*").order("votos", { ascending: false }),
     db.from("monedero").select("*").order("created_at", { ascending: false }),
+    db.from("gastos_compartidos").select("*").order("created_at", { ascending: false }),
     db.from("ideas").select("*").order("votos", { ascending: false }),
     db.from("comentarios").select("*").order("created_at", { ascending: false }),
     db.from("config_viaje").select("*").eq("id", "principal").maybeSingle()
@@ -284,6 +301,7 @@ async function cargarTodo() {
   state.votosFechas = resVot.data || [];
   state.casas = resCas.data || [];
   state.monedero = resMon.data || [];
+  state.gastos = resGas.data || [];
   state.ideas = resIde.data || [];
   state.comentarios = resCom.data || [];
 
@@ -293,6 +311,8 @@ async function cargarTodo() {
   renderFechas();
   renderCasas();
   renderMonedero();
+  renderSelectoresGastos();
+  renderGastosCompartidos();
   renderIdeas();
   renderTodosComentarios();
 }
@@ -548,7 +568,7 @@ function renderCasas() {
 }
 
 // =======================================================
-// 7. MÓDULO MONEDERO
+// 7. MÓDULO MONEDERO (BOTE COMÚN)
 // =======================================================
 document.getElementById("form-monedero").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -606,6 +626,348 @@ window.alternarPago = async (id, estadoActual) => {
   const nuevo = estadoActual === "Pagado" ? "Pendiente" : "Pagado";
   ignorarSiguienteEventoLocal = true;
   await db.from("monedero").update({ estado: nuevo }).eq("id", id);
+  cargarTodo();
+};
+
+// =======================================================
+// 7B. GASTOS COMPARTIDOS (TIPO SPLITWISE + FOTOS + BIZUMS)
+// =======================================================
+const selReparto = document.getElementById("gasto-reparto");
+if (selReparto) {
+  selReparto.addEventListener("change", () => {
+    const wrap = document.getElementById("gasto-participantes-wrap");
+    if (selReparto.value === "seleccion") {
+      wrap.classList.remove("hidden");
+    } else {
+      wrap.classList.add("hidden");
+    }
+  });
+}
+
+function getFamiliasActivasGastos() {
+  return state.familias.filter((f) => f.estado !== "Solo visita");
+}
+
+function renderSelectoresGastos() {
+  const selPagador = document.getElementById("gasto-pagador");
+  const contChecks = document.getElementById("gasto-participantes-lista");
+  if (!selPagador || !contChecks) return;
+
+  const familias = state.familias;
+  if (familias.length === 0) {
+    selPagador.innerHTML = `<option value="">Apunta primero una familia</option>`;
+    contChecks.innerHTML = `<p class="hint">Añade familias en la pestaña Familias para poder repartir gastos.</p>`;
+    return;
+  }
+
+  const prev = selPagador.value || state.usuarioActivo;
+  selPagador.innerHTML = familias
+    .map((f) => `<option value="${escapeHtml(f.nombre)}">${escapeHtml(f.nombre)}</option>`)
+    .join("");
+  if (prev && familias.some((f) => f.nombre === prev)) {
+    selPagador.value = prev;
+  }
+
+  contChecks.innerHTML = familias
+    .map(
+      (f) => `
+        <label class="check-item">
+          <input type="checkbox" class="gasto-part-check" value="${escapeHtml(f.nombre)}" checked />
+          <span>${escapeHtml(f.nombre)}</span>
+        </label>
+      `
+    )
+    .join("");
+}
+
+const formGasto = document.getElementById("form-gasto");
+if (formGasto) {
+  formGasto.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pagadoPor = document.getElementById("gasto-pagador").value;
+    if (!pagadoPor) {
+      alert("Primero debe haber al menos una familia apuntada en la pestaña Familias.");
+      return;
+    }
+
+    const importe = Number(document.getElementById("gasto-importe").value);
+    const concepto = document.getElementById("gasto-concepto").value.trim();
+    const categoria = document.getElementById("gasto-categoria").value;
+    const tipoReparto = document.getElementById("gasto-reparto").value;
+
+    let participantes = [];
+    if (tipoReparto === "seleccion") {
+      participantes = Array.from(document.querySelectorAll(".gasto-part-check:checked")).map((c) => c.value);
+      if (participantes.length === 0) {
+        alert("Marca al menos una familia participante.");
+        return;
+      }
+    }
+
+    const btn = document.getElementById("btn-guardar-gasto");
+    btn.disabled = true;
+    btn.textContent = "Guardando...";
+
+    let ticketUrl = null;
+    const fileInput = document.getElementById("gasto-ticket");
+    const file = fileInput?.files?.[0];
+
+    if (file) {
+      const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+      const fileName = `ticket_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error: upErr } = await db.storage.from("tickets").upload(fileName, file, {
+        cacheControl: "3600",
+        upsert: false
+      });
+      if (upErr) {
+        alert("No se pudo subir la foto del ticket: " + upErr.message);
+        btn.disabled = false;
+        btn.textContent = "Añadir gasto";
+        return;
+      }
+      const { data: pubData } = db.storage.from("tickets").getPublicUrl(fileName);
+      ticketUrl = pubData?.publicUrl || null;
+    }
+
+    ignorarSiguienteEventoLocal = true;
+    const { error } = await db.from("gastos_compartidos").insert([
+      {
+        pagado_por: pagadoPor,
+        concepto,
+        categoria,
+        importe,
+        tipo_reparto: tipoReparto,
+        participantes,
+        ticket_url: ticketUrl
+      }
+    ]);
+
+    btn.disabled = false;
+    btn.textContent = "Añadir gasto";
+
+    if (error) {
+      ignorarSiguienteEventoLocal = false;
+      alert("Error al guardar el gasto: " + error.message);
+      return;
+    }
+
+    e.target.reset();
+    document.getElementById("gasto-participantes-wrap").classList.add("hidden");
+    cargarTodo();
+  });
+}
+
+function calcularBalancesYLiquidacion() {
+  const activas = getFamiliasActivasGastos();
+  const balances = {};
+  state.familias.forEach((f) => {
+    balances[f.nombre] = { pagado: 0, cuota: 0, neto: 0 };
+  });
+
+  const asegurar = (nombre) => {
+    if (!balances[nombre]) {
+      balances[nombre] = { pagado: 0, cuota: 0, neto: 0 };
+    }
+  };
+
+  let totalGastos = 0;
+
+  state.gastos.forEach((g) => {
+    const imp = Number(g.importe || 0);
+    if (imp <= 0) return;
+
+    asegurar(g.pagado_por);
+    balances[g.pagado_por].pagado += imp;
+
+    if (g.tipo_reparto !== "liquidacion") {
+      totalGastos += imp;
+    }
+
+    if (g.tipo_reparto === "liquidacion") {
+      const receptor = Array.isArray(g.participantes) ? g.participantes[0] : null;
+      if (receptor) {
+        asegurar(receptor);
+        balances[receptor].cuota += imp;
+      }
+      return;
+    }
+
+    if (g.tipo_reparto === "seleccion") {
+      const lista = Array.isArray(g.participantes) && g.participantes.length > 0
+        ? g.participantes
+        : activas.map((f) => f.nombre);
+      const parte = lista.length > 0 ? imp / lista.length : 0;
+      lista.forEach((nombre) => {
+        asegurar(nombre);
+        balances[nombre].cuota += parte;
+      });
+      return;
+    }
+
+    if (g.tipo_reparto === "familias") {
+      const lista = activas.length > 0 ? activas : state.familias;
+      const parte = lista.length > 0 ? imp / lista.length : 0;
+      lista.forEach((f) => {
+        asegurar(f.nombre);
+        balances[f.nombre].cuota += parte;
+      });
+      return;
+    }
+
+    // Por defecto: reparto por adultos
+    const lista = activas.length > 0 ? activas : state.familias;
+    const totalAdultos = lista.reduce((acc, f) => acc + Math.max(1, Number(f.adultos || 1)), 0);
+    if (totalAdultos > 0) {
+      lista.forEach((f) => {
+        asegurar(f.nombre);
+        const peso = Math.max(1, Number(f.adultos || 1));
+        balances[f.nombre].cuota += (imp * peso) / totalAdultos;
+      });
+    }
+  });
+
+  Object.keys(balances).forEach((nombre) => {
+    balances[nombre].neto = Math.round((balances[nombre].pagado - balances[nombre].cuota) * 100) / 100;
+  });
+
+  // Algoritmo de simplificación de deudas (mínimo de Bizums)
+  const deudores = [];
+  const acreedores = [];
+
+  Object.entries(balances).forEach(([nombre, b]) => {
+    if (b.neto < -0.01) deudores.push({ nombre, cantidad: -b.neto });
+    else if (b.neto > 0.01) acreedores.push({ nombre, cantidad: b.neto });
+  });
+
+  deudores.sort((a, b) => b.cantidad - a.cantidad);
+  acreedores.sort((a, b) => b.cantidad - a.cantidad);
+
+  const transferencias = [];
+  let i = 0, j = 0;
+  while (i < deudores.length && j < acreedores.length) {
+    const pago = Math.min(deudores[i].cantidad, acreedores[j].cantidad);
+    if (pago > 0.01) {
+      transferencias.push({
+        de: deudores[i].nombre,
+        a: acreedores[j].nombre,
+        cantidad: Math.round(pago * 100) / 100
+      });
+    }
+    deudores[i].cantidad -= pago;
+    acreedores[j].cantidad -= pago;
+    if (deudores[i].cantidad <= 0.01) i++;
+    if (acreedores[j].cantidad <= 0.01) j++;
+  }
+
+  return { balances, transferencias, totalGastos };
+}
+
+function renderGastosCompartidos() {
+  const contResumen = document.getElementById("resumen-liquidacion");
+  const contLista = document.getElementById("lista-gastos");
+  if (!contResumen || !contLista) return;
+
+  if (state.gastos.length === 0) {
+    contResumen.classList.add("hidden");
+    contLista.innerHTML = `<div class="card"><p class="hint">Todavía no hay gastos compartidos. Cuando alguien adelante una compra, añádela arriba.</p></div>`;
+    return;
+  }
+
+  const { balances, transferencias, totalGastos } = calcularBalancesYLiquidacion();
+
+  contResumen.classList.remove("hidden");
+  const filasBalances = Object.entries(balances)
+    .filter(([, b]) => b.pagado > 0 || b.cuota > 0)
+    .map(([nombre, b]) => {
+      const clase = b.neto >= 0 ? "balance-pos" : "balance-neg";
+      const signo = b.neto > 0 ? "+" : "";
+      return `
+        <div class="bizum-row">
+          <span><strong>${escapeHtml(nombre)}</strong> (pagó ${formatearEur(b.pagado)})</span>
+          <span class="${clase}">${signo}${formatearEur(b.neto)}</span>
+        </div>
+      `;
+    })
+    .join("");
+
+  const filasBizums = transferencias.length === 0
+    ? `<p class="hint" style="margin-top: 0.5rem;">✅ ¡Todas las cuentas están saldadas a cero!</p>`
+    : transferencias
+        .map(
+          (t) => `
+            <div class="bizum-row">
+              <span>💸 <strong>${escapeHtml(t.de)}</strong> → <strong>${formatearEur(t.cantidad)}</strong> a <strong>${escapeHtml(t.a)}</strong></span>
+              <button class="btn-sm" onclick="saldarBizum('${escapeHtml(t.de).replace(/'/g, "\\'")}', '${escapeHtml(t.a).replace(/'/g, "\\'")}', ${t.cantidad})">
+                ✅ Marcar saldado
+              </button>
+            </div>
+          `
+        )
+        .join("");
+
+  contResumen.innerHTML = `
+    <h3>📊 Resumen de cuentas (Total gastado: ${formatearEur(totalGastos)})</h3>
+    ${filasBalances}
+    <h3 style="margin-top: 1rem;">💸 Quién hace Bizum a quién</h3>
+    ${filasBizums}
+  `;
+
+  const textoReparto = {
+    adultos: "Por adulto",
+    familias: "Por familia",
+    seleccion: "Solo algunos",
+    liquidacion: "Liquidación Bizum"
+  };
+
+  contLista.innerHTML = state.gastos
+    .map((g) => {
+      const extraPart =
+        g.tipo_reparto === "seleccion" && Array.isArray(g.participantes) && g.participantes.length
+          ? ` (${g.participantes.map((p) => escapeHtml(p)).join(", ")})`
+          : "";
+      return `
+        <div class="item-card">
+          <div class="item-header">
+            <span class="item-title">${escapeHtml(g.concepto)} — ${formatearEur(g.importe)}</span>
+            <span class="pill cat">${escapeHtml(g.categoria || "Gasto")}</span>
+          </div>
+          <div class="item-meta">
+            Pagado por: <strong>${escapeHtml(g.pagado_por)}</strong> · Reparto: <strong>${textoReparto[g.tipo_reparto] || g.tipo_reparto}</strong>${extraPart} · ${formatearFecha(g.created_at)}
+          </div>
+          <div class="item-actions">
+            ${g.ticket_url ? `<a href="${escapeHtml(g.ticket_url)}" target="_blank" rel="noopener" class="btn-sm" style="text-decoration: none; color: inherit;">📸 Ver ticket</a>` : ""}
+            <button class="btn-sm btn-danger" onclick="borrarGastoAdmin('${g.id}')">🗑️ Borrar (Admin)</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+window.saldarBizum = async (de, a, cantidad) => {
+  if (!pedirClaveAdmin()) return;
+  if (!confirm(`¿Confirmar que ${de} ya ha pagado ${formatearEur(cantidad)} a ${a}?`)) return;
+
+  ignorarSiguienteEventoLocal = true;
+  await db.from("gastos_compartidos").insert([
+    {
+      pagado_por: de,
+      concepto: `Bizum saldado (${de} → ${a})`,
+      categoria: "Liquidación",
+      importe: cantidad,
+      tipo_reparto: "liquidacion",
+      participantes: [a],
+      ticket_url: null
+    }
+  ]);
+  cargarTodo();
+};
+
+window.borrarGastoAdmin = async (id) => {
+  if (!pedirClaveAdmin()) return;
+  if (!confirm("¿Seguro que quieres borrar este gasto?")) return;
+  ignorarSiguienteEventoLocal = true;
+  await db.from("gastos_compartidos").delete().eq("id", id);
   cargarTodo();
 };
 
