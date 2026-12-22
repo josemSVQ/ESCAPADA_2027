@@ -4,8 +4,8 @@
 const SUPABASE_URL = "https://rzorlcsjkfhhtqpvehin.supabase.co";
 const SUPABASE_KEY = "sb_publishable_6hguXUk0zhIMKEMcMiiZHg_pFqR6drU";
 const CLAVE_GRUPO = "RURAL2027"; // Clave para tus amigos
-const CLAVE_ADMIN = "ADMIN2027"; // Clave solo para ti (Ajustes y acciones protegidas)
-const APP_VERSION = "v3.0";
+const CLAVE_ADMIN = "CAPO27";    // Clave solo para ti (Ajustes y acciones protegidas)
+const APP_VERSION = "v3.1";
 
 let OBJETIVO_BOTE = 600;
 let OBJETIVO_TOTAL = 0; // Si es 0, la segunda barra permanece oculta
@@ -71,6 +71,24 @@ function pedirClaveAdmin() {
     return false;
   }
   return true;
+}
+
+function verificarPinFamiliaOAdmin(familiaNombre, accionTexto) {
+  const fam = state.familias.find((f) => f.nombre === familiaNombre);
+  const pinFamilia = (fam?.pin || "").trim();
+  const msg = pinFamilia
+    ? `Introduce el PIN de "${familiaNombre}" (o la clave de organizador) para ${accionTexto}:`
+    : `"${familiaNombre}" aún no tiene PIN configurado. Introduce la clave de organizador para ${accionTexto}:`;
+
+  const entrada = prompt(msg);
+  if (entrada === null) return false;
+  const limpia = entrada.trim();
+
+  if (limpia.toUpperCase() === CLAVE_ADMIN.toUpperCase()) return true;
+  if (pinFamilia && limpia.toUpperCase() === pinFamilia.toUpperCase()) return true;
+
+  alert("PIN o clave incorrectos.");
+  return false;
 }
 
 // =======================================================
@@ -348,11 +366,34 @@ function renderResumenGlobal() {
 }
 
 // =======================================================
-// 4. MÓDULO FAMILIAS Y AMIGOS
+// 4. MÓDULO FAMILIAS Y AMIGOS (PIN OBLIGATORIO + EDICIÓN)
 // =======================================================
+function resetFormFamilia() {
+  const form = document.getElementById("form-familia");
+  form.reset();
+  document.getElementById("fam-edit-id").value = "";
+  document.getElementById("fam-adultos").value = 2;
+  document.getElementById("fam-form-titulo").textContent = "👨‍👩‍👧‍👦 Apunta tu familia o grupo";
+  document.getElementById("btn-guardar-familia").textContent = "Guardar familia";
+  document.getElementById("btn-cancelar-edit-familia").classList.add("hidden");
+}
+
+const btnCancelarEditFam = document.getElementById("btn-cancelar-edit-familia");
+if (btnCancelarEditFam) {
+  btnCancelarEditFam.addEventListener("click", resetFormFamilia);
+}
+
 document.getElementById("form-familia").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const editId = document.getElementById("fam-edit-id").value.trim();
   const nombre = document.getElementById("fam-nombre").value.trim();
+  const pin = document.getElementById("fam-pin").value.trim();
+
+  if (!pin) {
+    alert("Debes indicar un PIN personal para esta familia.");
+    return;
+  }
+
   const payload = {
     nombre,
     adultos: Number(document.getElementById("fam-adultos").value),
@@ -362,20 +403,61 @@ document.getElementById("form-familia").addEventListener("submit", async (e) => 
     nombres_adultos: document.getElementById("fam-nombres-adultos").value.trim(),
     nombres_ninos: document.getElementById("fam-nombres-ninos").value.trim(),
     estado: document.getElementById("fam-estado").value,
+    pin,
     alergias: document.getElementById("fam-alergias").value.trim()
   };
 
   ignorarSiguienteEventoLocal = true;
-  await db.from("familias").insert([payload]);
-  if (!state.usuarioActivo) {
-    state.usuarioActivo = nombre;
-    localStorage.setItem("escapada_usuario", nombre);
-    actualizarLabelUsuario();
+  if (editId) {
+    const { error } = await db.from("familias").update(payload).eq("id", editId);
+    if (error) {
+      ignorarSiguienteEventoLocal = false;
+      alert("Error al actualizar la familia: " + error.message);
+      return;
+    }
+    mostrarToast("✅ Familia actualizada");
+  } else {
+    const { error } = await db.from("familias").insert([payload]);
+    if (error) {
+      ignorarSiguienteEventoLocal = false;
+      alert("Error al guardar la familia: " + error.message);
+      return;
+    }
+    if (!state.usuarioActivo) {
+      state.usuarioActivo = nombre;
+      localStorage.setItem("escapada_usuario", nombre);
+      actualizarLabelUsuario();
+    }
   }
-  e.target.reset();
-  document.getElementById("fam-adultos").value = 2;
+
+  resetFormFamilia();
   cargarTodo();
 });
+
+window.editarFamilia = (id) => {
+  const f = state.familias.find((item) => String(item.id) === String(id));
+  if (!f) return;
+
+  if (!verificarPinFamiliaOAdmin(f.nombre, "editar esta familia")) return;
+
+  document.getElementById("fam-edit-id").value = f.id;
+  document.getElementById("fam-nombre").value = f.nombre || "";
+  document.getElementById("fam-adultos").value = f.adultos ?? 2;
+  document.getElementById("fam-ninos").value = f.ninos ?? 0;
+  document.getElementById("fam-bebes").value = f.bebes ?? 0;
+  document.getElementById("fam-mascotas").value = f.mascotas ?? 0;
+  document.getElementById("fam-nombres-adultos").value = f.nombres_adultos || "";
+  document.getElementById("fam-nombres-ninos").value = f.nombres_ninos || "";
+  document.getElementById("fam-estado").value = f.estado || "Confirmado";
+  document.getElementById("fam-pin").value = f.pin || "";
+  document.getElementById("fam-alergias").value = f.alergias || "";
+
+  document.getElementById("fam-form-titulo").textContent = `✏️ Editando: ${f.nombre}`;
+  document.getElementById("btn-guardar-familia").textContent = "Guardar cambios";
+  document.getElementById("btn-cancelar-edit-familia").classList.remove("hidden");
+
+  document.getElementById("form-familia").scrollIntoView({ behavior: "smooth", block: "center" });
+};
 
 function renderFamilias() {
   const cont = document.getElementById("lista-familias");
@@ -408,11 +490,13 @@ function renderFamilias() {
         ${f.nombres_adultos ? `<br>👥 <strong>Adultos:</strong> ${escapeHtml(f.nombres_adultos)}` : ""}
         ${f.nombres_ninos ? `<br>🧒 <strong>Niños:</strong> ${escapeHtml(f.nombres_ninos)}` : ""}
         ${f.alergias ? `<br>📝 <em>${escapeHtml(f.alergias)}</em>` : ""}
+        ${!f.pin ? `<br><small style="color: #c92a2a;">🔑 Sin PIN asignado (pide al organizador que lo configure en Editar)</small>` : ""}
       </div>
       <div class="item-actions">
         <button class="btn-sm" onclick="seleccionarComoYo('${escapeHtml(f.nombre).replace(/'/g, "\\'")}')">
           ${state.usuarioActivo === f.nombre ? "✅ Soy yo" : "👤 Soy yo"}
         </button>
+        <button class="btn-sm" onclick="editarFamilia('${f.id}')">✏️ Editar</button>
         <button class="btn-sm btn-danger" onclick="borrarRegistro('familias', '${f.id}')">🗑️ Quitar</button>
       </div>
     </div>
@@ -519,7 +603,7 @@ window.quitarVotoFecha = async (votoId) => {
 };
 
 // =======================================================
-// 6. MÓDULO CASAS RURALES
+// 6. MÓDULO CASAS RURALES (DORMITORIOS, CAMAS Y GANADORA)
 // =======================================================
 document.getElementById("form-casa").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -529,6 +613,8 @@ document.getElementById("form-casa").addEventListener("submit", async (e) => {
     url: document.getElementById("casa-url").value.trim(),
     precio_total: Number(document.getElementById("casa-precio").value),
     capacidad: Number(document.getElementById("casa-capacidad").value),
+    dormitorios: Number(document.getElementById("casa-dormitorios").value || 0),
+    camas: Number(document.getElementById("casa-camas").value || 0),
     extras: document.getElementById("casa-extras").value.trim(),
     propuesto_por: state.usuarioActivo
   };
@@ -537,6 +623,41 @@ document.getElementById("form-casa").addEventListener("submit", async (e) => {
   e.target.reset();
   cargarTodo();
 });
+
+window.elegirCasaGanadora = async (casaId) => {
+  if (!pedirClaveAdmin()) return;
+  const casa = state.casas.find((c) => String(c.id) === String(casaId));
+  if (!casa) return;
+
+  if (!confirm(`¿Marcar "${casa.nombre}" (${casa.precio_total} €) como casa ganadora?\n\nEsto actualizará automáticamente el nombre en Fase 2 y activará la barra del precio total en el Monedero.`)) {
+    return;
+  }
+
+  const activarFase2 = confirm("¿Quieres activar también la Fase 2 ahora mismo?");
+  const nuevaFase = activarFase2 ? 2 : FASE_ACTUAL;
+
+  const payload = {
+    id: "principal",
+    fase: nuevaFase,
+    fecha_definitiva: CONFIG_FASE_2.fechaDefinitiva,
+    casa_nombre: casa.nombre,
+    horarios: CONFIG_FASE_2.horarios,
+    maps_url: CONFIG_FASE_2.mapsUrl,
+    objetivo_bote: OBJETIVO_BOTE,
+    objetivo_total: Number(casa.precio_total || 0),
+    updated_at: new Date().toISOString()
+  };
+
+  ignorarSiguienteEventoLocal = true;
+  const { error } = await db.from("config_viaje").upsert([payload]);
+  if (error) {
+    ignorarSiguienteEventoLocal = false;
+    alert("Error al guardar la casa ganadora: " + error.message);
+    return;
+  }
+  alert(`🏆 ¡"${casa.nombre}" guardada! La barra del precio total (${casa.precio_total} €) ya está activa en el Monedero.`);
+  cargarTodo();
+};
 
 function renderCasas() {
   const cont = document.getElementById("lista-casas");
@@ -553,15 +674,21 @@ function renderCasas() {
     const unidadesPago = tot.adultos + tot.ninos * 0.5;
     const porAdultoConNinos50 = unidadesPago > 0 ? Math.round(c.precio_total / unidadesPago) : c.precio_total;
     const marcado = esMarcado("escapada_likes_casas", c.id);
+    const esGanadora = CONFIG_FASE_2.casaNombre === c.nombre && OBJETIVO_TOTAL > 0;
+
+    const infoCamas = [];
+    if (Number(c.dormitorios) > 0) infoCamas.push(`🚪 ${c.dormitorios} dormitorios`);
+    if (Number(c.camas) > 0) infoCamas.push(`🛏️ ${c.camas} camas`);
 
     return `
-      <div class="item-card">
+      <div class="item-card ${esGanadora ? "winner" : ""}">
         <div class="item-header">
-          <span class="item-title">🏠 ${escapeHtml(c.nombre)} (${escapeHtml(c.zona)})</span>
+          <span class="item-title">${esGanadora ? "🏆 " : "🏠 "}${escapeHtml(c.nombre)} (${escapeHtml(c.zona)})</span>
           <span class="pill ${cabe ? '' : 'warn'}">${cabe ? `✅ Cabemos (${c.capacidad} plazas)` : `⚠️ Faltan ${tot.camas - c.capacidad} plazas`}</span>
         </div>
         <div class="item-meta">
           💶 <strong>Total: ${c.precio_total} €</strong> → ~<strong>${porAdulto} €/adulto</strong> (o ~${porAdultoConNinos50} €/adulto si niños pagan 50%)<br>
+          ${infoCamas.length ? `${infoCamas.join(" · ")}<br>` : ""}
           ${c.extras ? `✨ ${escapeHtml(c.extras)}<br>` : ""}
           ${c.url ? `🔗 <a href="${escapeHtml(c.url)}" target="_blank" rel="noopener">Ver ficha de la casa</a>` : ""}
         </div>
@@ -569,6 +696,7 @@ function renderCasas() {
           <button class="btn-sm ${marcado ? 'active-vote' : ''}" onclick="alternarVoto('casas', 'escapada_likes_casas', '${c.id}', ${c.votos})">
             ${marcado ? '💚 Te gusta' : '❤️ Me gusta'} (${c.votos})
           </button>
+          <button class="btn-sm" onclick="elegirCasaGanadora('${c.id}')">🏆 Elegir ganadora</button>
           <button class="btn-sm btn-danger" onclick="borrarRegistro('casas', '${c.id}')">🗑️</button>
         </div>
       </div>
@@ -833,7 +961,7 @@ if (formGasto) {
         upsert: false
       });
       if (upErr) {
-        alert("No se pudo subir la foto del ticket: " + upErr.message);
+        alert("No se pudo subir el ticket: " + upErr.message);
         btn.disabled = false;
         btn.textContent = "Añadir gasto";
         return;
@@ -1078,7 +1206,7 @@ function renderGastosCompartidos() {
 }
 
 window.saldarBizum = async (de, a, cantidad) => {
-  if (!pedirClaveAdmin()) return;
+  if (!verificarPinFamiliaOAdmin(a, `confirmar que has recibido ${formatearEur(cantidad)} de ${de}`)) return;
   if (!confirm(`¿Confirmar que ${de} ya ha pagado ${formatearEur(cantidad)} a ${a}?`)) return;
 
   ignorarSiguienteEventoLocal = true;

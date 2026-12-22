@@ -6,7 +6,7 @@
   <title>Escapada Rural 2027</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=3.1" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -37,7 +37,7 @@
         </div>
       </div>
 
-      <h1>🏡 Escapada Rural 2027 <small id="app-version" style="font-size: 0.78rem; opacity: 0.8; font-weight: 500;">v3.0</small></h1>
+      <h1>🏡 Escapada Rural 2027 <small id="app-version" style="font-size: 0.78rem; opacity: 0.8; font-weight: 500;">v3.1</small></h1>
       <p class="subtitle">Organizador colaborativo de familias, fechas, casas y gastos</p>
 
       <div class="stats-grid">
@@ -87,9 +87,10 @@
       <!-- PESTAÑA 1: FAMILIAS -->
       <section id="tab-familias" class="tab-content active">
         <div class="card">
-          <h2>👨‍👩‍👧‍👦 Apunta tu familia o grupo</h2>
+          <h2 id="fam-form-titulo">👨‍👩‍👧‍👦 Apunta tu familia o grupo</h2>
           <p class="hint">Así sabemos cuántas camas, cunas y plazas para mascotas necesitamos buscar.</p>
           <form id="form-familia" class="form-grid">
+            <input type="hidden" id="fam-edit-id" value="" />
             <div class="field full">
               <label>Nombre de la familia o persona</label>
               <input type="text" id="fam-nombre" placeholder="Ej. Familia García / Laura y Carlos" required />
@@ -118,7 +119,7 @@
               <label>Nombres de los niños (opcional)</label>
               <input type="text" id="fam-nombres-ninos" placeholder="Ej. Leo, Sofía" />
             </div>
-            <div class="field full">
+            <div class="field">
               <label>Estado</label>
               <select id="fam-estado">
                 <option value="Confirmado">✅ Confirmado</option>
@@ -126,12 +127,17 @@
                 <option value="Solo visita">🚗 Solo visita (sin cama)</option>
               </select>
             </div>
+            <div class="field">
+              <label>PIN personal (para editar y saldar Bizums)</label>
+              <input type="text" id="fam-pin" placeholder="Ej. 1234 o palabra corta" maxlength="20" autocomplete="off" required />
+            </div>
             <div class="field full">
               <label>Alergias, edades de niños o notas (opcional)</label>
               <input type="text" id="fam-alergias" placeholder="Ej. Celíaco, niño de 4 años, perro pequeño" />
             </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Guardar familia</button>
+            <div class="field full" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="submit" id="btn-guardar-familia" class="btn-primary">Guardar familia</button>
+              <button type="button" id="btn-cancelar-edit-familia" class="btn-sm hidden">Cancelar edición</button>
             </div>
           </form>
         </div>
@@ -216,9 +222,17 @@
               <label>Capacidad máxima (plazas)</label>
               <input type="number" id="casa-capacidad" min="1" placeholder="Ej. 16" required />
             </div>
+            <div class="field">
+              <label>Nº de dormitorios (opcional)</label>
+              <input type="number" id="casa-dormitorios" min="0" placeholder="Ej. 6" />
+            </div>
+            <div class="field">
+              <label>Nº de camas totales (opcional)</label>
+              <input type="number" id="casa-camas" min="0" placeholder="Ej. 18" />
+            </div>
             <div class="field full">
-              <label>Extras (piscina, barbacoa, admite perros...)</label>
-              <input type="text" id="casa-extras" placeholder="Ej. Chimenea, barbacoa, jardín vallado" />
+              <label>Extras (piscina, barbacoa, varias casas, admite perros...)</label>
+              <input type="text" id="casa-extras" placeholder="Ej. 2 casas juntas, chimenea, barbacoa, jardín vallado" />
             </div>
             <div class="field full">
               <button type="submit" class="btn-primary">Añadir casa</button>
@@ -367,8 +381,8 @@
               <div id="gasto-personas-lista" class="checks-grid"></div>
             </div>
             <div class="field full">
-              <label>Foto del ticket (opcional)</label>
-              <input type="file" id="gasto-ticket" accept="image/*" capture="environment" />
+              <label>Ticket (opcional: hacer foto, galería o PDF)</label>
+              <input type="file" id="gasto-ticket" accept="image/*,application/pdf" />
             </div>
             <div class="field full">
               <button type="submit" id="btn-guardar-gasto" class="btn-primary">Añadir gasto</button>
@@ -464,6 +478,6 @@
   <!-- AVISO EN TIEMPO REAL (TOAST) -->
   <div id="rt-toast" class="rt-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=3.1"></script>
 </body>
 </html>
