@@ -6,7 +6,7 @@
   <title>Escapada Rural 2027</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -109,6 +109,14 @@
             <div class="field">
               <label>Mascotas</label>
               <input type="number" id="fam-mascotas" min="0" value="0" required />
+            </div>
+            <div class="field full">
+              <label>Nombres de los adultos (opcional, separados por coma)</label>
+              <input type="text" id="fam-nombres-adultos" placeholder="Ej. Ana, Iván" />
+            </div>
+            <div class="field full">
+              <label>Nombres de los niños (opcional)</label>
+              <input type="text" id="fam-nombres-ninos" placeholder="Ej. Leo, Sofía" />
             </div>
             <div class="field full">
               <label>Estado</label>
@@ -255,6 +263,18 @@
             </div>
           </div>
 
+          <div id="monedero-total-wrap" class="progress-wrapper hidden">
+            <div class="progress-info">
+              <span>Total casa pagado: <strong id="monedero-total-2">0 €</strong></span>
+              <span>Precio total: <strong id="monedero-objetivo-total">0 €</strong></span>
+            </div>
+            <div class="progress-bar">
+              <div id="monedero-barra-total" class="progress-fill total" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div id="monedero-resumen-familias" class="bote-resumen-box hidden"></div>
+
           <details class="rules-details">
             <summary>📋 Reglas del bote y reservas</summary>
             <ul>
@@ -271,7 +291,7 @@
             </div>
             <div class="field">
               <label>Cantidad (€)</label>
-              <input type="number" id="mon-cantidad" min="1" step="5" value="50" required />
+              <input type="number" id="mon-cantidad" min="0" step="any" value="50" required />
             </div>
             <div class="field">
               <label>Método</label>
@@ -312,7 +332,7 @@
             </div>
             <div class="field">
               <label>Importe (€)</label>
-              <input type="number" id="gasto-importe" min="0.01" step="0.01" placeholder="Ej. 85.50" required />
+              <input type="number" id="gasto-importe" min="0" step="any" placeholder="Ej. 85.50" required />
             </div>
             <div class="field">
               <label>Concepto</label>
@@ -335,11 +355,16 @@
                 <option value="adultos">Por adulto (según la pestaña Familias)</option>
                 <option value="familias">Por familia (a partes iguales)</option>
                 <option value="seleccion">Solo algunos (elegir familias)</option>
+                <option value="personas">Por persona (elegir adultos concretos)</option>
               </select>
             </div>
             <div id="gasto-participantes-wrap" class="field full hidden">
               <label>Marca las familias que participan en este gasto:</label>
               <div id="gasto-participantes-lista" class="checks-grid"></div>
+            </div>
+            <div id="gasto-personas-wrap" class="field full hidden">
+              <label>Marca las personas que participan en este gasto:</label>
+              <div id="gasto-personas-lista" class="checks-grid"></div>
             </div>
             <div class="field full">
               <label>Foto del ticket (opcional)</label>
@@ -439,6 +464,6 @@
   <!-- AVISO EN TIEMPO REAL (TOAST) -->
   <div id="rt-toast" class="rt-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@ const CLAVE_GRUPO = "RURAL2027"; // Clave para tus amigos
 const CLAVE_ADMIN = "ADMIN2027"; // Clave solo para ti (Ajustes y acciones protegidas)
 
 let OBJETIVO_BOTE = 600;
+let OBJETIVO_TOTAL = 0; // Si es 0, la segunda barra permanece oculta
 let FASE_ACTUAL = 1;
 let CONFIG_FASE_2 = {
   fechaDefinitiva: "2027-05-01",
@@ -220,7 +221,7 @@ document.getElementById("btn-cambiar-usuario").addEventListener("click", () => {
   }
 });
 
-// Botón de Ajustes de organizador (cambiar Fase 1 <-> Fase 2 en vivo)
+// Botón de Ajustes de organizador (Fase, Señal y Precio total de la casa)
 const btnAjustes = document.getElementById("btn-ajustes");
 if (btnAjustes) {
   btnAjustes.addEventListener("click", async () => {
@@ -234,7 +235,8 @@ if (btnAjustes) {
     const nuevaCasa = prompt("Nombre de la casa:", CONFIG_FASE_2.casaNombre) ?? CONFIG_FASE_2.casaNombre;
     const nuevosHorarios = prompt("Horarios:", CONFIG_FASE_2.horarios) ?? CONFIG_FASE_2.horarios;
     const nuevoMaps = prompt("Enlace de Google Maps:", CONFIG_FASE_2.mapsUrl) ?? CONFIG_FASE_2.mapsUrl;
-    const nuevoBote = prompt("Objetivo del monedero (€):", String(OBJETIVO_BOTE));
+    const nuevoBote = prompt("Objetivo de la señal (€):", String(OBJETIVO_BOTE));
+    const nuevoTotal = prompt("Precio total de la casa (€, deja 0 para ocultar la segunda barra):", String(OBJETIVO_TOTAL));
 
     const payload = {
       id: "principal",
@@ -244,6 +246,7 @@ if (btnAjustes) {
       horarios: nuevosHorarios.trim(),
       maps_url: nuevoMaps.trim(),
       objetivo_bote: Number(nuevoBote) > 0 ? Number(nuevoBote) : OBJETIVO_BOTE,
+      objetivo_total: nuevoTotal !== null && Number(nuevoTotal) >= 0 ? Number(nuevoTotal) : OBJETIVO_TOTAL,
       updated_at: new Date().toISOString()
     };
 
@@ -290,6 +293,7 @@ async function cargarTodo() {
   if (resCfg && resCfg.data) {
     FASE_ACTUAL = Number(resCfg.data.fase || 1);
     OBJETIVO_BOTE = Number(resCfg.data.objetivo_bote || 600);
+    OBJETIVO_TOTAL = Number(resCfg.data.objetivo_total || 0);
     CONFIG_FASE_2.fechaDefinitiva = resCfg.data.fecha_definitiva || CONFIG_FASE_2.fechaDefinitiva;
     CONFIG_FASE_2.casaNombre = resCfg.data.casa_nombre || CONFIG_FASE_2.casaNombre;
     CONFIG_FASE_2.horarios = resCfg.data.horarios || CONFIG_FASE_2.horarios;
@@ -354,6 +358,8 @@ document.getElementById("form-familia").addEventListener("submit", async (e) => 
     ninos: Number(document.getElementById("fam-ninos").value),
     bebes: Number(document.getElementById("fam-bebes").value),
     mascotas: Number(document.getElementById("fam-mascotas").value),
+    nombres_adultos: document.getElementById("fam-nombres-adultos").value.trim(),
+    nombres_ninos: document.getElementById("fam-nombres-ninos").value.trim(),
     estado: document.getElementById("fam-estado").value,
     alergias: document.getElementById("fam-alergias").value.trim()
   };
@@ -398,6 +404,8 @@ function renderFamilias() {
       </div>
       <div class="item-meta">
         🧑 ${f.adultos} adultos · 🧒 ${f.ninos} niños (cama) · 👶 ${f.bebes} bebés · 🐶 ${f.mascotas} mascotas
+        ${f.nombres_adultos ? `<br>👥 <strong>Adultos:</strong> ${escapeHtml(f.nombres_adultos)}` : ""}
+        ${f.nombres_ninos ? `<br>🧒 <strong>Niños:</strong> ${escapeHtml(f.nombres_ninos)}` : ""}
         ${f.alergias ? `<br>📝 <em>${escapeHtml(f.alergias)}</em>` : ""}
       </div>
       <div class="item-actions">
@@ -568,13 +576,19 @@ function renderCasas() {
 }
 
 // =======================================================
-// 7. MÓDULO MONEDERO (BOTE COMÚN)
+// 7. MÓDULO MONEDERO (BOTE COMÚN + DOBLE BARRA + ADMIN)
 // =======================================================
 document.getElementById("form-monedero").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const cantidad = Number(String(document.getElementById("mon-cantidad").value).replace(",", "."));
+  if (isNaN(cantidad) || cantidad <= 0) {
+    alert("Introduce una cantidad válida mayor que 0.");
+    return;
+  }
+
   const payload = {
     familia_nombre: document.getElementById("mon-familia").value.trim(),
-    cantidad: Number(document.getElementById("mon-cantidad").value),
+    cantidad,
     metodo: document.getElementById("mon-metodo").value,
     estado: document.getElementById("mon-estado").value,
     notas: document.getElementById("mon-notas").value.trim()
@@ -593,10 +607,61 @@ function renderMonedero() {
     .filter((m) => m.estado === "Pagado")
     .reduce((acc, m) => acc + Number(m.cantidad || 0), 0);
 
+  // Barra 1: Señal / Reserva
   document.getElementById("monedero-total").textContent = `${totalPagado} €`;
   document.getElementById("monedero-objetivo").textContent = `${OBJETIVO_BOTE} €`;
   const pct = Math.min(100, Math.round((totalPagado / OBJETIVO_BOTE) * 100));
   document.getElementById("monedero-barra").style.width = `${pct}%`;
+
+  // Barra 2: Total de la casa (dormida mientras OBJETIVO_TOTAL sea 0)
+  const totalWrap = document.getElementById("monedero-total-wrap");
+  if (totalWrap) {
+    if (OBJETIVO_TOTAL > 0) {
+      totalWrap.classList.remove("hidden");
+      document.getElementById("monedero-total-2").textContent = `${totalPagado} €`;
+      document.getElementById("monedero-objetivo-total").textContent = `${OBJETIVO_TOTAL} €`;
+      const pctTotal = Math.min(100, Math.round((totalPagado / OBJETIVO_TOTAL) * 100));
+      document.getElementById("monedero-barra-total").style.width = `${pctTotal}%`;
+    } else {
+      totalWrap.classList.add("hidden");
+    }
+  }
+
+  // Resumen agrupado por familia
+  const resumenBox = document.getElementById("monedero-resumen-familias");
+  if (resumenBox) {
+    if (state.monedero.length === 0) {
+      resumenBox.classList.add("hidden");
+    } else {
+      const porFamilia = {};
+      state.monedero.forEach((m) => {
+        const key = m.familia_nombre || "Sin nombre";
+        if (!porFamilia[key]) porFamilia[key] = { pagado: 0, pendiente: 0 };
+        if (m.estado === "Pagado") porFamilia[key].pagado += Number(m.cantidad || 0);
+        else porFamilia[key].pendiente += Number(m.cantidad || 0);
+      });
+
+      const filas = Object.entries(porFamilia)
+        .map(([nombre, vals]) => {
+          const badgePend = vals.pendiente > 0
+            ? `<span class="pill warn">⏳ ${vals.pendiente} € pend.</span>`
+            : "";
+          return `
+            <div class="bote-resumen-row">
+              <span><strong>${escapeHtml(nombre)}</strong></span>
+              <span style="display: flex; gap: 0.4rem; align-items: center;">
+                <span class="pill">✅ ${vals.pagado} €</span>
+                ${badgePend}
+              </span>
+            </div>
+          `;
+        })
+        .join("");
+
+      resumenBox.innerHTML = `<h3>📊 Resumen del bote por familia</h3>${filas}`;
+      resumenBox.classList.remove("hidden");
+    }
+  }
 
   if (state.monedero.length === 0) {
     cont.innerHTML = `<div class="card"><p class="hint">Aún no hay movimientos registrados en el monedero.</p></div>`;
@@ -614,33 +679,40 @@ function renderMonedero() {
       </div>
       <div class="item-actions">
         <button class="btn-sm" onclick="alternarPago('${m.id}', '${m.estado}')">
-          ${m.estado === 'Pagado' ? 'Marcar pendiente' : '✅ Confirmar pago'}
+          ${m.estado === 'Pagado' ? '🔒 Marcar pendiente' : '✅ Confirmar pago'}
         </button>
-        <button class="btn-sm btn-danger" onclick="borrarRegistro('monedero', '${m.id}')">🗑️</button>
+        <button class="btn-sm btn-danger" onclick="borrarMonederoAdmin('${m.id}')">🗑️ Borrar (Admin)</button>
       </div>
     </div>
   `).join("");
 }
 
 window.alternarPago = async (id, estadoActual) => {
+  if (!pedirClaveAdmin()) return;
   const nuevo = estadoActual === "Pagado" ? "Pendiente" : "Pagado";
   ignorarSiguienteEventoLocal = true;
   await db.from("monedero").update({ estado: nuevo }).eq("id", id);
   cargarTodo();
 };
 
+window.borrarMonederoAdmin = async (id) => {
+  if (!pedirClaveAdmin()) return;
+  if (!confirm("¿Seguro que quieres borrar este movimiento del monedero?")) return;
+  ignorarSiguienteEventoLocal = true;
+  await db.from("monedero").delete().eq("id", id);
+  cargarTodo();
+};
+
 // =======================================================
-// 7B. GASTOS COMPARTIDOS (TIPO SPLITWISE + FOTOS + BIZUMS)
+// 7B. GASTOS COMPARTIDOS (TIPO SPLITWISE + PERSONAS + BIZUMS)
 // =======================================================
 const selReparto = document.getElementById("gasto-reparto");
 if (selReparto) {
   selReparto.addEventListener("change", () => {
-    const wrap = document.getElementById("gasto-participantes-wrap");
-    if (selReparto.value === "seleccion") {
-      wrap.classList.remove("hidden");
-    } else {
-      wrap.classList.add("hidden");
-    }
+    const wrapFam = document.getElementById("gasto-participantes-wrap");
+    const wrapPer = document.getElementById("gasto-personas-wrap");
+    if (wrapFam) wrapFam.classList.toggle("hidden", selReparto.value !== "seleccion");
+    if (wrapPer) wrapPer.classList.toggle("hidden", selReparto.value !== "personas");
   });
 }
 
@@ -648,15 +720,27 @@ function getFamiliasActivasGastos() {
   return state.familias.filter((f) => f.estado !== "Solo visita");
 }
 
+function getAdultosDeFamilia(f) {
+  const nombres = (f.nombres_adultos || "")
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  if (nombres.length > 0) return nombres;
+  const total = Math.max(1, Number(f.adultos || 1));
+  return Array.from({ length: total }, (_, idx) => `${f.nombre} (Adulto ${idx + 1})`);
+}
+
 function renderSelectoresGastos() {
   const selPagador = document.getElementById("gasto-pagador");
   const contChecks = document.getElementById("gasto-participantes-lista");
+  const contPersonas = document.getElementById("gasto-personas-lista");
   if (!selPagador || !contChecks) return;
 
   const familias = state.familias;
   if (familias.length === 0) {
     selPagador.innerHTML = `<option value="">Apunta primero una familia</option>`;
     contChecks.innerHTML = `<p class="hint">Añade familias en la pestaña Familias para poder repartir gastos.</p>`;
+    if (contPersonas) contPersonas.innerHTML = `<p class="hint">Añade familias en la pestaña Familias.</p>`;
     return;
   }
 
@@ -678,6 +762,23 @@ function renderSelectoresGastos() {
       `
     )
     .join("");
+
+  if (contPersonas) {
+    const itemsPersonas = [];
+    familias.forEach((f) => {
+      const adultos = getAdultosDeFamilia(f);
+      adultos.forEach((persona) => {
+        const valor = `${f.nombre}|||${persona}`;
+        itemsPersonas.push(`
+          <label class="check-item">
+            <input type="checkbox" class="gasto-pers-check" value="${escapeHtml(valor)}" checked />
+            <span>${escapeHtml(persona)} <small>(${escapeHtml(f.nombre)})</small></span>
+          </label>
+        `);
+      });
+    });
+    contPersonas.innerHTML = itemsPersonas.join("");
+  }
 }
 
 const formGasto = document.getElementById("form-gasto");
@@ -690,7 +791,12 @@ if (formGasto) {
       return;
     }
 
-    const importe = Number(document.getElementById("gasto-importe").value);
+    const importe = Number(String(document.getElementById("gasto-importe").value).replace(",", "."));
+    if (isNaN(importe) || importe <= 0) {
+      alert("Introduce un importe válido mayor que 0.");
+      return;
+    }
+
     const concepto = document.getElementById("gasto-concepto").value.trim();
     const categoria = document.getElementById("gasto-categoria").value;
     const tipoReparto = document.getElementById("gasto-reparto").value;
@@ -700,6 +806,12 @@ if (formGasto) {
       participantes = Array.from(document.querySelectorAll(".gasto-part-check:checked")).map((c) => c.value);
       if (participantes.length === 0) {
         alert("Marca al menos una familia participante.");
+        return;
+      }
+    } else if (tipoReparto === "personas") {
+      participantes = Array.from(document.querySelectorAll(".gasto-pers-check:checked")).map((c) => c.value);
+      if (participantes.length === 0) {
+        alert("Marca al menos una persona participante.");
         return;
       }
     }
@@ -753,6 +865,8 @@ if (formGasto) {
 
     e.target.reset();
     document.getElementById("gasto-participantes-wrap").classList.add("hidden");
+    const wrapPer = document.getElementById("gasto-personas-wrap");
+    if (wrapPer) wrapPer.classList.add("hidden");
     cargarTodo();
   });
 }
@@ -789,6 +903,17 @@ function calcularBalancesYLiquidacion() {
         asegurar(receptor);
         balances[receptor].cuota += imp;
       }
+      return;
+    }
+
+    if (g.tipo_reparto === "personas") {
+      const lista = Array.isArray(g.participantes) ? g.participantes : [];
+      const parte = lista.length > 0 ? imp / lista.length : 0;
+      lista.forEach((entrada) => {
+        const familia = String(entrada).split("|||")[0];
+        asegurar(familia);
+        balances[familia].cuota += parte;
+      });
       return;
     }
 
@@ -916,15 +1041,22 @@ function renderGastosCompartidos() {
     adultos: "Por adulto",
     familias: "Por familia",
     seleccion: "Solo algunos",
+    personas: "Por persona",
     liquidacion: "Liquidación Bizum"
   };
 
   contLista.innerHTML = state.gastos
     .map((g) => {
-      const extraPart =
-        g.tipo_reparto === "seleccion" && Array.isArray(g.participantes) && g.participantes.length
-          ? ` (${g.participantes.map((p) => escapeHtml(p)).join(", ")})`
-          : "";
+      let extraPart = "";
+      if (g.tipo_reparto === "seleccion" && Array.isArray(g.participantes) && g.participantes.length) {
+        extraPart = ` (${g.participantes.map((p) => escapeHtml(p)).join(", ")})`;
+      } else if (g.tipo_reparto === "personas" && Array.isArray(g.participantes) && g.participantes.length) {
+        const nombres = g.participantes.map((p) => {
+          const partes = String(p).split("|||");
+          return escapeHtml(partes[1] || partes[0]);
+        });
+        extraPart = ` (${nombres.join(", ")})`;
+      }
       return `
         <div class="item-card">
           <div class="item-header">
