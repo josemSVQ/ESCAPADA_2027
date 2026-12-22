@@ -5,6 +5,7 @@ const SUPABASE_URL = "https://rzorlcsjkfhhtqpvehin.supabase.co";
 const SUPABASE_KEY = "sb_publishable_6hguXUk0zhIMKEMcMiiZHg_pFqR6drU";
 const CLAVE_GRUPO = "RURAL2027"; // Clave para tus amigos
 const CLAVE_ADMIN = "ADMIN2027"; // Clave solo para ti (Ajustes y acciones protegidas)
+const APP_VERSION = "v3.0";
 
 let OBJETIVO_BOTE = 600;
 let OBJETIVO_TOTAL = 0; // Si es 0, la segunda barra permanece oculta
@@ -1281,4 +1282,6 @@ window.borrarRegistro = async (tabla, id) => {
 };
 
 // Arrancar si ya metió la clave antes
+const elVer = document.getElementById("app-version");
+if (elVer) elVer.textContent = APP_VERSION;
 iniciarSesionSiGuardada();
