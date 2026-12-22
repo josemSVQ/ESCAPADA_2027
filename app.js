@@ -5,7 +5,7 @@ const SUPABASE_URL = "https://rzorlcsjkfhhtqpvehin.supabase.co";
 const SUPABASE_KEY = "sb_publishable_6hguXUk0zhIMKEMcMiiZHg_pFqR6drU";
 const CLAVE_GRUPO = "RURAL2027"; // Clave para tus amigos
 const CLAVE_ADMIN = "CAPO27";    // Clave solo para ti (Ajustes y acciones protegidas)
-const APP_VERSION = "v3.1";
+const APP_VERSION = "v3.2";
 
 let OBJETIVO_BOTE = 600;
 let OBJETIVO_TOTAL = 0; // Si es 0, la segunda barra permanece oculta
@@ -15,15 +15,12 @@ let CONFIG_FASE_2 = {
   casaNombre: "Por confirmar",
   horarios: "Entrada 17:00 · Salida 12:00",
   mapsUrl: "https://maps.google.com",
-  habitaciones: [
-    { cuarto: "Habitación 1 (Matrimonio)", asignado: "Por asignar" },
-    { cuarto: "Habitación 2 (Familiar + cuna)", asignado: "Por asignar" }
-  ],
-  menu: [
-    { turno: "Viernes cena", encargado: "Por asignar" },
-    { turno: "Sábado comida / barbacoa", encargado: "Por asignar" },
-    { turno: "Domingo desayuno", encargado: "Por asignar" }
-  ]
+  propietarioContacto: "",
+  recogidaLlaves: "",
+  sabanasToallas: "",
+  normasCasa: "",
+  habitaciones: [],
+  menu: []
 };
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -38,6 +35,8 @@ let state = {
   gastos: [],
   ideas: [],
   comentarios: [],
+  f2Habitaciones: [],
+  f2Menu: [],
   filtroIdea: "TODAS",
   usuarioActivo: localStorage.getItem("escapada_usuario") || ""
 };
@@ -118,7 +117,9 @@ const ETIQUETAS_TABLA = {
   gastos_compartidos: "Gastos compartidos",
   ideas: "Ideas",
   comentarios: "Comentarios",
-  config_viaje: "Ajustes del viaje"
+  config_viaje: "Ajustes del viaje",
+  fase2_habitaciones: "Habitaciones (Fase 2)",
+  fase2_menu: "Menú y turnos (Fase 2)"
 };
 
 function iniciarRealtime() {
@@ -152,6 +153,18 @@ function iniciarRealtime() {
   rtChannel.subscribe();
 }
 
+function poblarSelectoresFase2() {
+  const opciones = [
+    `<option value="Por asignar">Por asignar</option>`,
+    ...state.familias.map((f) => `<option value="${escapeHtml(f.nombre)}">${escapeHtml(f.nombre)}</option>`)
+  ].join("");
+
+  const selHab = document.getElementById("f2-hab-asignado");
+  const selMenu = document.getElementById("f2-menu-encargado");
+  if (selHab) selHab.innerHTML = opciones;
+  if (selMenu) selMenu.innerHTML = opciones;
+}
+
 function inicializarFase2() {
   const panel = document.getElementById("fase2-panel");
   const badge = document.querySelector(".badge-fase");
@@ -176,14 +189,176 @@ function inicializarFase2() {
     `<strong>Días restantes:</strong> ${dias} días`;
   document.getElementById("f2-maps").href = CONFIG_FASE_2.mapsUrl;
 
-  document.getElementById("f2-habitaciones").innerHTML = CONFIG_FASE_2.habitaciones
-    .map((h) => `<div class="item-card"><strong>${escapeHtml(h.cuarto)}</strong>: ${escapeHtml(h.asignado)}</div>`)
-    .join("");
+  const infoBox = document.getElementById("f2-info-practica");
+  if (infoBox) {
+    const lineas = [];
+    if (CONFIG_FASE_2.propietarioContacto) lineas.push(`📞 <strong>Propietario:</strong> ${escapeHtml(CONFIG_FASE_2.propietarioContacto)}`);
+    if (CONFIG_FASE_2.recogidaLlaves) lineas.push(`🗝️ <strong>Llaves / llegada:</strong> ${escapeHtml(CONFIG_FASE_2.recogidaLlaves)}`);
+    if (CONFIG_FASE_2.sabanasToallas) lineas.push(`🛏️ <strong>Sábanas y toallas:</strong> ${escapeHtml(CONFIG_FASE_2.sabanasToallas)}`);
+    if (CONFIG_FASE_2.normasCasa) lineas.push(`📌 <strong>Normas / extras:</strong> ${escapeHtml(CONFIG_FASE_2.normasCasa)}`);
+    infoBox.innerHTML = lineas.length
+      ? lineas.join("<br>")
+      : `<p class="hint" style="margin: 0;">Aún no has rellenado los datos prácticos de la casa. Pulsa <strong>Editar datos de la casa</strong> (Admin).</p>`;
+  }
 
-  document.getElementById("f2-menu").innerHTML = CONFIG_FASE_2.menu
-    .map((m) => `<div class="item-card"><strong>${escapeHtml(m.turno)}</strong>: ${escapeHtml(m.encargado)}</div>`)
-    .join("");
+  poblarSelectoresFase2();
+
+  const habCont = document.getElementById("f2-habitaciones");
+  if (!state.f2Habitaciones.length) {
+    habCont.innerHTML = `<p class="hint">Aún no hay habitaciones añadidas en Fase 2.</p>`;
+  } else {
+    habCont.innerHTML = state.f2Habitaciones
+      .map((h) => `
+        <div class="item-card">
+          <div class="item-header">
+            <span class="item-title">🛏️ ${escapeHtml(h.nombre)}</span>
+            <span class="pill">${escapeHtml(h.asignado || "Por asignar")}</span>
+          </div>
+          ${h.camas_desc ? `<div class="item-meta">${escapeHtml(h.camas_desc)}</div>` : ""}
+          <div class="item-actions">
+            <button class="btn-sm" onclick="reasignarHabitacionF2('${h.id}')">👤 Asignar familia</button>
+            <button class="btn-sm btn-danger" onclick="borrarFase2Item('fase2_habitaciones', '${h.id}')">🗑️</button>
+          </div>
+        </div>
+      `)
+      .join("");
+  }
+
+  const menuCont = document.getElementById("f2-menu");
+  if (!state.f2Menu.length) {
+    menuCont.innerHTML = `<p class="hint">Aún no hay turnos de menú configurados en Fase 2.</p>`;
+  } else {
+    menuCont.innerHTML = state.f2Menu
+      .map((m) => `
+        <div class="item-card">
+          <div class="item-header">
+            <span class="item-title">🍽️ ${escapeHtml(m.turno)}</span>
+            <span class="pill cat">${escapeHtml(m.encargado || "Por asignar")}</span>
+          </div>
+          ${m.plato ? `<div class="item-meta">${escapeHtml(m.plato)}</div>` : ""}
+          <div class="item-actions">
+            <button class="btn-sm" onclick="reasignarMenuF2('${m.id}')">👤 Cambiar encargado</button>
+            <button class="btn-sm btn-danger" onclick="borrarFase2Item('fase2_menu', '${m.id}')">🗑️</button>
+          </div>
+        </div>
+      `)
+      .join("");
+  }
 }
+
+const btnF2Info = document.getElementById("btn-f2-info");
+if (btnF2Info) {
+  btnF2Info.addEventListener("click", async () => {
+    if (!pedirClaveAdmin()) return;
+
+    const prop = prompt("Contacto del propietario (nombre y teléfono):", CONFIG_FASE_2.propietarioContacto) ?? CONFIG_FASE_2.propietarioContacto;
+    const llaves = prompt("Recogida de llaves / quién llega primero:", CONFIG_FASE_2.recogidaLlaves) ?? CONFIG_FASE_2.recogidaLlaves;
+    const ropa = prompt("Sábanas y toallas (incluidas / traer):", CONFIG_FASE_2.sabanasToallas) ?? CONFIG_FASE_2.sabanasToallas;
+    const normas = prompt("Normas de la casa (fianza, leña, piscina...):", CONFIG_FASE_2.normasCasa) ?? CONFIG_FASE_2.normasCasa;
+
+    ignorarSiguienteEventoLocal = true;
+    const { error } = await db.from("config_viaje").upsert([
+      {
+        id: "principal",
+        fase: FASE_ACTUAL,
+        fecha_definitiva: CONFIG_FASE_2.fechaDefinitiva,
+        casa_nombre: CONFIG_FASE_2.casaNombre,
+        horarios: CONFIG_FASE_2.horarios,
+        maps_url: CONFIG_FASE_2.mapsUrl,
+        objetivo_bote: OBJETIVO_BOTE,
+        objetivo_total: OBJETIVO_TOTAL,
+        propietario_contacto: prop.trim(),
+        recogida_llaves: llaves.trim(),
+        sabanas_toallas: ropa.trim(),
+        normas_casa: normas.trim(),
+        updated_at: new Date().toISOString()
+      }
+    ]);
+    if (error) {
+      ignorarSiguienteEventoLocal = false;
+      alert("Error al guardar datos prácticos: " + error.message);
+      return;
+    }
+    mostrarToast("✅ Datos de la casa actualizados");
+    cargarTodo();
+  });
+}
+
+const formF2Hab = document.getElementById("form-f2-habitacion");
+if (formF2Hab) {
+  formF2Hab.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!pedirClaveAdmin()) return;
+
+    const nombre = document.getElementById("f2-hab-nombre").value.trim();
+    const camasDesc = document.getElementById("f2-hab-camas").value.trim();
+    const asignado = document.getElementById("f2-hab-asignado").value;
+
+    ignorarSiguienteEventoLocal = true;
+    const { error } = await db.from("fase2_habitaciones").insert([
+      { nombre, camas_desc: camasDesc, asignado, orden: state.f2Habitaciones.length + 1 }
+    ]);
+    if (error) {
+      ignorarSiguienteEventoLocal = false;
+      alert("Error al añadir habitación: " + error.message);
+      return;
+    }
+    e.target.reset();
+    cargarTodo();
+  });
+}
+
+const formF2Menu = document.getElementById("form-f2-menu");
+if (formF2Menu) {
+  formF2Menu.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!pedirClaveAdmin()) return;
+
+    const turno = document.getElementById("f2-menu-turno").value.trim();
+    const plato = document.getElementById("f2-menu-plato").value.trim();
+    const encargado = document.getElementById("f2-menu-encargado").value;
+
+    ignorarSiguienteEventoLocal = true;
+    const { error } = await db.from("fase2_menu").insert([
+      { turno, plato, encargado, orden: state.f2Menu.length + 1 }
+    ]);
+    if (error) {
+      ignorarSiguienteEventoLocal = false;
+      alert("Error al añadir turno: " + error.message);
+      return;
+    }
+    e.target.reset();
+    cargarTodo();
+  });
+}
+
+window.reasignarHabitacionF2 = async (id) => {
+  if (!pedirClaveAdmin()) return;
+  const actual = state.f2Habitaciones.find((h) => String(h.id) === String(id));
+  const nuevo = prompt("Familia asignada (o 'Por asignar'):", actual?.asignado || "Por asignar");
+  if (nuevo === null) return;
+  ignorarSiguienteEventoLocal = true;
+  await db.from("fase2_habitaciones").update({ asignado: nuevo.trim() || "Por asignar" }).eq("id", id);
+  cargarTodo();
+};
+
+window.reasignarMenuF2 = async (id) => {
+  if (!pedirClaveAdmin()) return;
+  const actual = state.f2Menu.find((m) => String(m.id) === String(id));
+  const nuevo = prompt("Familia encargada (o 'Por asignar'):", actual?.encargado || "Por asignar");
+  if (nuevo === null) return;
+  ignorarSiguienteEventoLocal = true;
+  await db.from("fase2_menu").update({ encargado: nuevo.trim() || "Por asignar" }).eq("id", id);
+  cargarTodo();
+};
+
+window.borrarFase2Item = async (tabla, id) => {
+  if (!pedirClaveAdmin()) return;
+  if (!confirm("¿Borrar este elemento de Fase 2?")) return;
+  ignorarSiguienteEventoLocal = true;
+  await db.from(tabla).delete().eq("id", id);
+  cargarTodo();
+};
 
 // =======================================================
 // 1. ACCESO CON CLAVE DEL GRUPO
@@ -266,6 +441,10 @@ if (btnAjustes) {
       maps_url: nuevoMaps.trim(),
       objetivo_bote: Number(nuevoBote) > 0 ? Number(nuevoBote) : OBJETIVO_BOTE,
       objetivo_total: nuevoTotal !== null && Number(nuevoTotal) >= 0 ? Number(nuevoTotal) : OBJETIVO_TOTAL,
+      propietario_contacto: CONFIG_FASE_2.propietarioContacto,
+      recogida_llaves: CONFIG_FASE_2.recogidaLlaves,
+      sabanas_toallas: CONFIG_FASE_2.sabanasToallas,
+      normas_casa: CONFIG_FASE_2.normasCasa,
       updated_at: new Date().toISOString()
     };
 
@@ -297,7 +476,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 // 3. CARGA DE DATOS DESDE SUPABASE
 // =======================================================
 async function cargarTodo() {
-  const [resFam, resFec, resVot, resCas, resMon, resGas, resIde, resCom, resCfg] = await Promise.all([
+  const [resFam, resFec, resVot, resCas, resMon, resGas, resIde, resCom, resCfg, resHab, resMenu] = await Promise.all([
     db.from("familias").select("*").order("created_at", { ascending: true }),
     db.from("fechas").select("*").order("created_at", { ascending: true }),
     db.from("votos_fechas").select("*"),
@@ -306,7 +485,9 @@ async function cargarTodo() {
     db.from("gastos_compartidos").select("*").order("created_at", { ascending: false }),
     db.from("ideas").select("*").order("votos", { ascending: false }),
     db.from("comentarios").select("*").order("created_at", { ascending: false }),
-    db.from("config_viaje").select("*").eq("id", "principal").maybeSingle()
+    db.from("config_viaje").select("*").eq("id", "principal").maybeSingle(),
+    db.from("fase2_habitaciones").select("*").order("orden", { ascending: true }),
+    db.from("fase2_menu").select("*").order("orden", { ascending: true })
   ]);
 
   if (resCfg && resCfg.data) {
@@ -317,6 +498,10 @@ async function cargarTodo() {
     CONFIG_FASE_2.casaNombre = resCfg.data.casa_nombre || CONFIG_FASE_2.casaNombre;
     CONFIG_FASE_2.horarios = resCfg.data.horarios || CONFIG_FASE_2.horarios;
     CONFIG_FASE_2.mapsUrl = resCfg.data.maps_url || CONFIG_FASE_2.mapsUrl;
+    CONFIG_FASE_2.propietarioContacto = resCfg.data.propietario_contacto || "";
+    CONFIG_FASE_2.recogidaLlaves = resCfg.data.recogida_llaves || "";
+    CONFIG_FASE_2.sabanasToallas = resCfg.data.sabanas_toallas || "";
+    CONFIG_FASE_2.normasCasa = resCfg.data.normas_casa || "";
   }
 
   state.familias = resFam.data || [];
@@ -327,6 +512,8 @@ async function cargarTodo() {
   state.gastos = resGas.data || [];
   state.ideas = resIde.data || [];
   state.comentarios = resCom.data || [];
+  state.f2Habitaciones = resHab?.data || [];
+  state.f2Menu = resMenu?.data || [];
 
   inicializarFase2();
   renderResumenGlobal();
@@ -360,7 +547,7 @@ function renderResumenGlobal() {
     .reduce((acc, m) => acc + Number(m.cantidad || 0), 0);
 
   document.getElementById("stat-familias").textContent = state.familias.length;
-  document.getElementById("stat-camas").textContent = `${tot.camas} (${tot.adultos}A + ${tot.ninos}N)`;
+  document.getElementById("stat-camas").textContent = `${tot.adultos} 🧑 · ${tot.ninos} 🧒`;
   document.getElementById("stat-extras").textContent = `${tot.bebes} 👶 · ${tot.mascotas} 🐶`;
   document.getElementById("stat-bote").textContent = `${totalPagado} €`;
 }
@@ -615,6 +802,9 @@ document.getElementById("form-casa").addEventListener("submit", async (e) => {
     capacidad: Number(document.getElementById("casa-capacidad").value),
     dormitorios: Number(document.getElementById("casa-dormitorios").value || 0),
     camas: Number(document.getElementById("casa-camas").value || 0),
+    camas_matrimonio: Number(document.getElementById("casa-matrimonio").value || 0),
+    camas_individuales: Number(document.getElementById("casa-individuales").value || 0),
+    cunas: Number(document.getElementById("casa-cunas").value || 0),
     extras: document.getElementById("casa-extras").value.trim(),
     propuesto_por: state.usuarioActivo
   };
@@ -645,6 +835,10 @@ window.elegirCasaGanadora = async (casaId) => {
     maps_url: CONFIG_FASE_2.mapsUrl,
     objetivo_bote: OBJETIVO_BOTE,
     objetivo_total: Number(casa.precio_total || 0),
+    propietario_contacto: CONFIG_FASE_2.propietarioContacto,
+    recogida_llaves: CONFIG_FASE_2.recogidaLlaves,
+    sabanas_toallas: CONFIG_FASE_2.sabanasToallas,
+    normas_casa: CONFIG_FASE_2.normasCasa,
     updated_at: new Date().toISOString()
   };
 
@@ -678,7 +872,10 @@ function renderCasas() {
 
     const infoCamas = [];
     if (Number(c.dormitorios) > 0) infoCamas.push(`🚪 ${c.dormitorios} dormitorios`);
-    if (Number(c.camas) > 0) infoCamas.push(`🛏️ ${c.camas} camas`);
+    if (Number(c.camas) > 0) infoCamas.push(`🛏️ ${c.camas} camas total`);
+    if (Number(c.camas_matrimonio) > 0) infoCamas.push(`💑 ${c.camas_matrimonio} matrimonio`);
+    if (Number(c.camas_individuales) > 0) infoCamas.push(`🛌 ${c.camas_individuales} individuales/literas`);
+    if (Number(c.cunas) > 0) infoCamas.push(`🍼 ${c.cunas} cunas`);
 
     return `
       <div class="item-card ${esGanadora ? "winner" : ""}">
@@ -1068,7 +1265,6 @@ function calcularBalancesYLiquidacion() {
       return;
     }
 
-    // Por defecto: reparto por adultos
     const lista = activas.length > 0 ? activas : state.familias;
     const totalAdultos = lista.reduce((acc, f) => acc + Math.max(1, Number(f.adultos || 1)), 0);
     if (totalAdultos > 0) {
@@ -1084,7 +1280,6 @@ function calcularBalancesYLiquidacion() {
     balances[nombre].neto = Math.round((balances[nombre].pagado - balances[nombre].cuota) * 100) / 100;
   });
 
-  // Algoritmo de simplificación de deudas (mínimo de Bizums)
   const deudores = [];
   const acreedores = [];
 

@@ -6,7 +6,7 @@
   <title>Escapada Rural 2027</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=3.1" />
+  <link rel="stylesheet" href="styles.css?v=3.2" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -37,25 +37,25 @@
         </div>
       </div>
 
-      <h1>🏡 Escapada Rural 2027 <small id="app-version" style="font-size: 0.78rem; opacity: 0.8; font-weight: 500;">v3.1</small></h1>
+      <h1>🏡 Escapada Rural 2027 <small id="app-version" style="font-size: 0.78rem; opacity: 0.8; font-weight: 500;">v3.2</small></h1>
       <p class="subtitle">Organizador colaborativo de familias, fechas, casas y gastos</p>
 
       <div class="stats-grid">
         <div class="stat-box">
           <span class="stat-num" id="stat-familias">0</span>
-          <span class="stat-label">Familias / Grupos</span>
+          <span class="stat-label">👨‍👩‍👧‍👦 Familias / Grupos</span>
         </div>
         <div class="stat-box">
           <span class="stat-num" id="stat-camas">0</span>
-          <span class="stat-label">Camas necesarias</span>
+          <span class="stat-label">🧑 Adultos · 🧒 Niños</span>
         </div>
         <div class="stat-box">
           <span class="stat-num" id="stat-extras">0 👶 · 0 🐶</span>
-          <span class="stat-label">Bebés y mascotas</span>
+          <span class="stat-label">👶 Bebés · 🐶 Mascotas</span>
         </div>
         <div class="stat-box">
           <span class="stat-num" id="stat-bote">0 €</span>
-          <span class="stat-label">En el bote</span>
+          <span class="stat-label">💰 En el bote</span>
         </div>
       </div>
     </header>
@@ -72,16 +72,60 @@
     <main class="container">
       <!-- PANEL FASE 2 (SOLO VISIBLE CUANDO SE ACTIVA DESDE AJUSTES) -->
       <section id="fase2-panel" class="card hidden">
-        <h2>🟡 Fase 2: Logística de la escapada</h2>
+        <div style="display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+          <h2 style="margin: 0;">🟡 Fase 2: Logística de la escapada</h2>
+          <button type="button" id="btn-f2-info" class="btn-sm">🔑 Editar datos de la casa</button>
+        </div>
         <p id="f2-resumen" class="hint"></p>
         <div id="f2-cuenta-atras" class="alert-box"></div>
+        <div id="f2-info-practica" class="card" style="margin-bottom: 1rem;"></div>
         <a id="f2-maps" href="#" target="_blank" rel="noopener" class="btn-primary" style="display: inline-block; text-decoration: none; margin-bottom: 1rem;">
           📍 Abrir ubicación en Google Maps
         </a>
+
         <h3>🛏️ Reparto de habitaciones</h3>
         <div id="f2-habitaciones" class="cards-list"></div>
+        <form id="form-f2-habitacion" class="form-grid" style="margin-bottom: 1.25rem;">
+          <div class="field">
+            <label>Nombre de habitación</label>
+            <input type="text" id="f2-hab-nombre" placeholder="Ej. Habitación 1 / Suite Jardín" required />
+          </div>
+          <div class="field">
+            <label>Camas de la habitación</label>
+            <input type="text" id="f2-hab-camas" placeholder="Ej. 1 matrimonio + cuna" />
+          </div>
+          <div class="field full">
+            <label>Familia asignada</label>
+            <select id="f2-hab-asignado">
+              <option value="Por asignar">Por asignar</option>
+            </select>
+          </div>
+          <div class="field full">
+            <button type="submit" class="btn-sm">➕ Añadir habitación (Admin)</button>
+          </div>
+        </form>
+
         <h3>🍽️ Menú y turnos</h3>
         <div id="f2-menu" class="cards-list"></div>
+        <form id="form-f2-menu" class="form-grid">
+          <div class="field">
+            <label>Turno / Comida</label>
+            <input type="text" id="f2-menu-turno" placeholder="Ej. Viernes cena / Sábado barbacoa" required />
+          </div>
+          <div class="field">
+            <label>Plato o idea</label>
+            <input type="text" id="f2-menu-plato" placeholder="Ej. Migas o carne a la brasa" />
+          </div>
+          <div class="field full">
+            <label>Familia encargada</label>
+            <select id="f2-menu-encargado">
+              <option value="Por asignar">Por asignar</option>
+            </select>
+          </div>
+          <div class="field full">
+            <button type="submit" class="btn-sm">➕ Añadir turno de menú (Admin)</button>
+          </div>
+        </form>
       </section>
 
       <!-- PESTAÑA 1: FAMILIAS -->
@@ -96,19 +140,19 @@
               <input type="text" id="fam-nombre" placeholder="Ej. Familia García / Laura y Carlos" required />
             </div>
             <div class="field">
-              <label>Adultos</label>
+              <label>🧑 Adultos</label>
               <input type="number" id="fam-adultos" min="1" value="2" required />
             </div>
             <div class="field">
-              <label>Niños (necesitan cama)</label>
+              <label>🧒 Niños (necesitan cama)</label>
               <input type="number" id="fam-ninos" min="0" value="0" required />
             </div>
             <div class="field">
-              <label>Bebés (cuna / colecho)</label>
+              <label>👶 Bebés (cuna / colecho)</label>
               <input type="number" id="fam-bebes" min="0" value="0" required />
             </div>
             <div class="field">
-              <label>Mascotas</label>
+              <label>🐶 Mascotas</label>
               <input type="number" id="fam-mascotas" min="0" value="0" required />
             </div>
             <div class="field full">
@@ -229,6 +273,18 @@
             <div class="field">
               <label>Nº de camas totales (opcional)</label>
               <input type="number" id="casa-camas" min="0" placeholder="Ej. 18" />
+            </div>
+            <div class="field">
+              <label>Camas de matrimonio</label>
+              <input type="number" id="casa-matrimonio" min="0" placeholder="Ej. 5" />
+            </div>
+            <div class="field">
+              <label>Camas individuales / literas</label>
+              <input type="number" id="casa-individuales" min="0" placeholder="Ej. 8" />
+            </div>
+            <div class="field">
+              <label>Cunas / supletorias</label>
+              <input type="number" id="casa-cunas" min="0" placeholder="Ej. 2" />
             </div>
             <div class="field full">
               <label>Extras (piscina, barbacoa, varias casas, admite perros...)</label>
@@ -478,6 +534,6 @@
   <!-- AVISO EN TIEMPO REAL (TOAST) -->
   <div id="rt-toast" class="rt-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=3.1"></script>
+  <script src="app.js?v=3.2"></script>
 </body>
 </html>
