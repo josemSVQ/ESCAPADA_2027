@@ -6,7 +6,7 @@
   <title>Escapada Rural 2027</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=3.2" />
+  <link rel="stylesheet" href="styles.css?v=4.0" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -17,7 +17,7 @@
       <h1>Escapada Rural 2027</h1>
       <p>Introduce la clave del grupo para acceder al organizador del viaje.</p>
       <form id="gate-form">
-        <input type="password" id="gate-input" placeholder="Clave del grupo" required />
+        <input type="password" id="gate-input" placeholder="Clave del grupo" autocomplete="off" required />
         <button type="submit" class="btn-primary" style="width: 100%;">Entrar</button>
       </form>
       <p id="gate-error" class="error-msg hidden">Clave incorrecta. Inténtalo de nuevo.</p>
@@ -27,59 +27,83 @@
   <!-- APLICACIÓN PRINCIPAL -->
   <div id="app-container" class="hidden">
     <header class="hero">
-      <div class="hero-top">
-        <span class="badge-fase">🟢 Fase 1: Cuadrando familias y fechas</span>
-        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
-          <button id="btn-cambiar-usuario" class="btn-ghost">
-            👤 <span id="usuario-activo-label">Pulsa 'Soy yo' en tu familia</span>
-          </button>
-          <button id="btn-ajustes" class="btn-ghost">⚙️ Ajustes</button>
+      <div class="hero-inner">
+        <div class="hero-top">
+          <span class="badge-fase" id="badge-fase">🟢 Fase 1: Cuadrando familias y fechas</span>
+          <div class="hero-controls">
+            <button type="button" id="btn-cambiar-usuario" class="btn-ghost">
+              👤 <span id="usuario-activo-label">Soy yo</span>
+            </button>
+            <button type="button" id="btn-admin-lock" class="btn-ghost" title="Activar o bloquear modo organizador">
+              🔒 Admin
+            </button>
+            <button type="button" id="btn-ajustes" class="btn-ghost">⚙️ Ajustes</button>
+          </div>
         </div>
-      </div>
 
-      <h1>🏡 Escapada Rural 2027 <small id="app-version" style="font-size: 0.78rem; opacity: 0.8; font-weight: 500;">v3.2</small></h1>
-      <p class="subtitle">Organizador colaborativo de familias, fechas, casas y gastos</p>
+        <div class="hero-title-row">
+          <h1>🏡 Escapada Rural 2027 <span id="app-version" class="version-pill">v4.0</span></h1>
+        </div>
+        <p class="subtitle" id="hero-subtitle">Organizador colaborativo de familias, fechas, casas y gastos</p>
 
-      <div class="stats-grid">
-        <div class="stat-box">
-          <span class="stat-num" id="stat-familias">0</span>
-          <span class="stat-label">👨‍👩‍👧‍👦 Familias / Grupos</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-num" id="stat-camas">0</span>
-          <span class="stat-label">🧑 Adultos · 🧒 Niños</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-num" id="stat-extras">0 👶 · 0 🐶</span>
-          <span class="stat-label">👶 Bebés · 🐶 Mascotas</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-num" id="stat-bote">0 €</span>
-          <span class="stat-label">💰 En el bote</span>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-num" id="stat-familias">0</span>
+            <span class="stat-label">Familias / Grupos</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num" id="stat-camas">0 🧔 · 0 👧</span>
+            <span class="stat-label">Adultos · Niños</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num" id="stat-extras">0 👶 · 0 🐶</span>
+            <span class="stat-label">Bebés · Mascotas</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num" id="stat-bote">0 €</span>
+            <span class="stat-label">💰 En el bote</span>
+          </div>
         </div>
       </div>
     </header>
 
-    <!-- NAVEGACIÓN POR PESTAÑAS -->
-    <nav class="tabs">
-      <button class="tab-btn active" data-tab="tab-familias">👨‍👩‍👧‍👦 Familias</button>
-      <button class="tab-btn" data-tab="tab-fechas">📅 Fechas</button>
-      <button class="tab-btn" data-tab="tab-casas">🏠 Casas</button>
-      <button class="tab-btn" data-tab="tab-monedero">💰 Monedero</button>
-      <button class="tab-btn" data-tab="tab-ideas">💡 Ideas y Coches</button>
+    <!-- NAVEGACIÓN POR PESTAÑAS (FIJA ABAJO EN MÓVIL) -->
+    <nav class="tabs" aria-label="Secciones principales">
+      <div class="tabs-inner">
+        <button type="button" class="tab-btn active" data-tab="tab-familias">
+          <span class="tab-icon">👨‍👩‍👧‍👦</span>
+          <span class="tab-text">Familias</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="tab-fechas">
+          <span class="tab-icon">📅</span>
+          <span class="tab-text">Fechas</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="tab-casas">
+          <span class="tab-icon">🏠</span>
+          <span class="tab-text">Casas</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="tab-monedero">
+          <span class="tab-icon">💰</span>
+          <span class="tab-text">Monedero</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="tab-ideas">
+          <span class="tab-icon">💡</span>
+          <span class="tab-text">Ideas</span>
+        </button>
+      </div>
     </nav>
 
     <main class="container">
       <!-- PANEL FASE 2 (SOLO VISIBLE CUANDO SE ACTIVA DESDE AJUSTES) -->
       <section id="fase2-panel" class="card hidden">
-        <div style="display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <div class="section-toolbar" style="margin-bottom: 0.5rem;">
           <h2 style="margin: 0;">🟡 Fase 2: Logística de la escapada</h2>
           <button type="button" id="btn-f2-info" class="btn-sm">🔑 Editar datos de la casa</button>
         </div>
         <p id="f2-resumen" class="hint"></p>
-        <div id="f2-cuenta-atras" class="alert-box"></div>
-        <div id="f2-info-practica" class="card" style="margin-bottom: 1rem;"></div>
-        <a id="f2-maps" href="#" target="_blank" rel="noopener" class="btn-primary" style="display: inline-block; text-decoration: none; margin-bottom: 1rem;">
+        <div id="f2-cuenta-atras" class="alert-box info"></div>
+        <div id="f2-info-practica" class="card" style="background: var(--surface-soft); margin-bottom: 0.9rem;"></div>
+        <a id="f2-maps" href="#" target="_blank" rel="noopener" class="btn-primary" style="text-decoration: none; margin-bottom: 1rem;">
           📍 Abrir ubicación en Google Maps
         </a>
 
@@ -128,11 +152,18 @@
         </form>
       </section>
 
-      <!-- PESTAÑA 1: FAMILIAS -->
+      <!-- =====================================================
+           PESTAÑA 1: FAMILIAS
+           ===================================================== -->
       <section id="tab-familias" class="tab-content active">
-        <div class="card">
+        <div class="section-toolbar">
+          <button type="button" id="btn-toggle-form-familia" class="btn-primary">➕ Apuntar familia</button>
+          <button type="button" id="btn-copiar-familias" class="btn-whatsapp">📋 Copiar resumen</button>
+        </div>
+
+        <div id="panel-form-familia" class="card form-panel hidden">
           <h2 id="fam-form-titulo">👨‍👩‍👧‍👦 Apunta tu familia o grupo</h2>
-          <p class="hint">Así sabemos cuántas camas, cunas y plazas para mascotas necesitamos buscar.</p>
+          <p class="hint">Indica cuántas personas y noches venís para cuadrar camas y calcular la cuota justa de la casa.</p>
           <form id="form-familia" class="form-grid">
             <input type="hidden" id="fam-edit-id" value="" />
             <div class="field full">
@@ -140,11 +171,11 @@
               <input type="text" id="fam-nombre" placeholder="Ej. Familia García / Laura y Carlos" required />
             </div>
             <div class="field">
-              <label>🧑 Adultos</label>
+              <label>🧔 Adultos</label>
               <input type="number" id="fam-adultos" min="1" value="2" required />
             </div>
             <div class="field">
-              <label>🧒 Niños (necesitan cama)</label>
+              <label>👧 Niños (necesitan cama)</label>
               <input type="number" id="fam-ninos" min="0" value="0" required />
             </div>
             <div class="field">
@@ -155,13 +186,9 @@
               <label>🐶 Mascotas</label>
               <input type="number" id="fam-mascotas" min="0" value="0" required />
             </div>
-            <div class="field full">
-              <label>Nombres de los adultos (opcional, separados por coma)</label>
-              <input type="text" id="fam-nombres-adultos" placeholder="Ej. Ana, Iván" />
-            </div>
-            <div class="field full">
-              <label>Nombres de los niños (opcional)</label>
-              <input type="text" id="fam-nombres-ninos" placeholder="Ej. Leo, Sofía" />
+            <div class="field">
+              <label>🌙 Noches de pernocta</label>
+              <input type="number" id="fam-noches" min="1" max="30" value="2" required />
             </div>
             <div class="field">
               <label>Estado</label>
@@ -171,81 +198,122 @@
                 <option value="Solo visita">🚗 Solo visita (sin cama)</option>
               </select>
             </div>
-            <div class="field">
-              <label>PIN personal (para editar y saldar Bizums)</label>
-              <input type="text" id="fam-pin" placeholder="Ej. 1234 o palabra corta" maxlength="20" autocomplete="off" required />
+            <div class="field full">
+              <label>Nombres de los adultos (opcional, separados por coma)</label>
+              <input type="text" id="fam-nombres-adultos" placeholder="Ej. Ana, Iván" />
             </div>
             <div class="field full">
-              <label>Alergias, edades de niños o notas (opcional)</label>
-              <input type="text" id="fam-alergias" placeholder="Ej. Celíaco, niño de 4 años, perro pequeño" />
+              <label>Nombres de los niños (opcional)</label>
+              <input type="text" id="fam-nombres-ninos" placeholder="Ej. Leo, Sofía" />
             </div>
-            <div class="field full" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <div class="field">
+              <label>🔑 PIN personal (protege edición y Bizums)</label>
+              <input type="text" id="fam-pin" placeholder="Ej. 1234 o palabra corta" maxlength="20" autocomplete="off" required />
+            </div>
+            <div class="field">
+              <label>Alergias, edades o notas (opcional)</label>
+              <input type="text" id="fam-alergias" placeholder="Ej. Celíaco, niño 4 años" />
+            </div>
+            <div class="field full toolbar-group">
               <button type="submit" id="btn-guardar-familia" class="btn-primary">Guardar familia</button>
-              <button type="button" id="btn-cancelar-edit-familia" class="btn-sm hidden">Cancelar edición</button>
+              <button type="button" id="btn-cancelar-edit-familia" class="btn-sm">Cancelar</button>
             </div>
           </form>
         </div>
 
+        <div id="aviso-familias-extra" class="alert-box info hidden"></div>
         <div id="resumen-alergias" class="alert-box hidden"></div>
         <div id="lista-familias" class="cards-list"></div>
 
-        <div class="card">
-          <h3>💬 Comentarios de Familias</h3>
-          <form class="form-grid form-comentario" data-apartado="familias">
-            <div class="field">
-              <label>Tu nombre o familia</label>
-              <input type="text" class="com-autor" placeholder="Quién comenta" required />
-            </div>
-            <div class="field full">
-              <label>Comentario</label>
-              <input type="text" class="com-texto" placeholder="Escribe una nota o duda..." required />
-            </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Publicar comentario</button>
-            </div>
-          </form>
-          <div id="comentarios-familias" class="cards-list"></div>
-        </div>
+        <details class="comments-details">
+          <summary>
+            <span>💬 Comentarios de Familias</span>
+            <span class="pill neutral" id="count-com-familias">0</span>
+          </summary>
+          <div class="comments-body">
+            <form class="form-grid form-comentario" data-apartado="familias" style="margin-bottom: 0.85rem;">
+              <div class="field">
+                <label>Tu nombre o familia</label>
+                <input type="text" class="com-autor" list="dl-familias" placeholder="Quién comenta" required />
+              </div>
+              <div class="field">
+                <label>Comentario</label>
+                <input type="text" class="com-texto" placeholder="Escribe una nota o duda..." required />
+              </div>
+              <div class="field full">
+                <button type="submit" class="btn-primary">Publicar comentario</button>
+              </div>
+            </form>
+            <div id="comentarios-familias" class="cards-list"></div>
+          </div>
+        </details>
       </section>
 
-      <!-- PESTAÑA 2: FECHAS -->
+      <!-- =====================================================
+           PESTAÑA 2: FECHAS
+           ===================================================== -->
       <section id="tab-fechas" class="tab-content">
-        <div class="card">
-          <h2>📅 Proponer y votar fechas</h2>
-          <p class="hint">Propón fines de semana o puentes y vota tu disponibilidad.</p>
-          <form id="form-fecha" class="form-inline">
-            <input type="text" id="fecha-etiqueta" placeholder="Ej. Puente de Mayo (30 abr - 2 may)" required />
-            <button type="submit" class="btn-primary">Añadir fecha</button>
+        <div class="section-toolbar">
+          <button type="button" id="btn-toggle-form-fecha" class="btn-primary">➕ Proponer fecha</button>
+          <span class="pill neutral" id="fechas-noches-badge">🌙 Estancia configurada: 2 noches</span>
+        </div>
+
+        <div id="panel-form-fecha" class="card form-panel hidden">
+          <h2 id="fecha-form-titulo">📅 Proponer nueva fecha</h2>
+          <p class="hint">Fines de semana, puentes o semanas completas. Solo quien la propone (con su PIN) o el organizador podrá editarla.</p>
+          <form id="form-fecha" class="form-grid">
+            <input type="hidden" id="fecha-edit-id" value="" />
+            <div class="field full">
+              <label>Etiqueta de la fecha o estancia</label>
+              <input type="text" id="fecha-etiqueta" placeholder="Ej. Puente de Mayo (30 abr - 3 may · 3 noches)" required />
+            </div>
+            <div class="field full toolbar-group">
+              <button type="submit" id="btn-guardar-fecha" class="btn-primary">Guardar fecha</button>
+              <button type="button" id="btn-cancelar-edit-fecha" class="btn-sm">Cancelar</button>
+            </div>
           </form>
         </div>
 
         <div id="lista-fechas" class="cards-list"></div>
 
-        <div class="card">
-          <h3>💬 Comentarios de Fechas</h3>
-          <form class="form-grid form-comentario" data-apartado="fechas">
-            <div class="field">
-              <label>Tu nombre o familia</label>
-              <input type="text" class="com-autor" placeholder="Quién comenta" required />
-            </div>
-            <div class="field full">
-              <label>Comentario</label>
-              <input type="text" class="com-texto" placeholder="Ej. Nosotros el sábado llegaríamos tarde..." required />
-            </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Publicar comentario</button>
-            </div>
-          </form>
-          <div id="comentarios-fechas" class="cards-list"></div>
-        </div>
+        <details class="comments-details">
+          <summary>
+            <span>💬 Comentarios de Fechas</span>
+            <span class="pill neutral" id="count-com-fechas">0</span>
+          </summary>
+          <div class="comments-body">
+            <form class="form-grid form-comentario" data-apartado="fechas" style="margin-bottom: 0.85rem;">
+              <div class="field">
+                <label>Tu nombre o familia</label>
+                <input type="text" class="com-autor" list="dl-familias" placeholder="Quién comenta" required />
+              </div>
+              <div class="field">
+                <label>Comentario</label>
+                <input type="text" class="com-texto" placeholder="Ej. Nosotros el sábado llegaríamos tarde..." required />
+              </div>
+              <div class="field full">
+                <button type="submit" class="btn-primary">Publicar comentario</button>
+              </div>
+            </form>
+            <div id="comentarios-fechas" class="cards-list"></div>
+          </div>
+        </details>
       </section>
 
-      <!-- PESTAÑA 3: CASAS -->
+      <!-- =====================================================
+           PESTAÑA 3: CASAS
+           ===================================================== -->
       <section id="tab-casas" class="tab-content">
-        <div class="card">
-          <h2>🏠 Casas rurales candidatas</h2>
-          <p class="hint">Añade enlaces de casas que veas; calculamos automáticamente si cabemos y el coste por adulto.</p>
+        <div class="section-toolbar">
+          <button type="button" id="btn-toggle-form-casa" class="btn-primary">➕ Añadir casa</button>
+          <span class="pill neutral" id="casas-regla-badge">Regla: Adultos + niños 50%</span>
+        </div>
+
+        <div id="panel-form-casa" class="card form-panel hidden">
+          <h2 id="casa-form-titulo">🏠 Añadir casa rural candidata</h2>
+          <p class="hint">Calculamos automáticamente si cabemos y el coste según la regla y noches del grupo.</p>
           <form id="form-casa" class="form-grid">
+            <input type="hidden" id="casa-edit-id" value="" />
             <div class="field">
               <label>Nombre de la casa</label>
               <input type="text" id="casa-nombre" placeholder="Ej. Cortijo El Mirador" required />
@@ -259,8 +327,8 @@
               <input type="url" id="casa-url" placeholder="https://..." />
             </div>
             <div class="field">
-              <label>Precio total fin de semana (€)</label>
-              <input type="number" id="casa-precio" min="1" placeholder="Ej. 1200" required />
+              <label>Precio total estancia (€)</label>
+              <input type="number" id="casa-precio" min="1" step="any" placeholder="Ej. 1200" required />
             </div>
             <div class="field">
               <label>Capacidad máxima (plazas)</label>
@@ -287,191 +355,261 @@
               <input type="number" id="casa-cunas" min="0" placeholder="Ej. 2" />
             </div>
             <div class="field full">
-              <label>Extras (piscina, barbacoa, varias casas, admite perros...)</label>
+              <label>Extras (piscina, barbacoa, admite perros...)</label>
               <input type="text" id="casa-extras" placeholder="Ej. 2 casas juntas, chimenea, barbacoa, jardín vallado" />
             </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Añadir casa</button>
+            <div class="field full toolbar-group">
+              <button type="submit" id="btn-guardar-casa" class="btn-primary">Guardar casa</button>
+              <button type="button" id="btn-cancelar-edit-casa" class="btn-sm">Cancelar</button>
             </div>
           </form>
         </div>
 
         <div id="lista-casas" class="cards-list"></div>
 
-        <div class="card">
-          <h3>💬 Comentarios de Casas</h3>
-          <form class="form-grid form-comentario" data-apartado="casas">
-            <div class="field">
-              <label>Tu nombre o familia</label>
-              <input type="text" class="com-autor" placeholder="Quién comenta" required />
-            </div>
-            <div class="field full">
-              <label>Comentario</label>
-              <input type="text" class="com-texto" placeholder="Ej. Esta tiene muy buena pinta por el jardín..." required />
-            </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Publicar comentario</button>
-            </div>
-          </form>
-          <div id="comentarios-casas" class="cards-list"></div>
-        </div>
+        <details class="comments-details">
+          <summary>
+            <span>💬 Comentarios de Casas</span>
+            <span class="pill neutral" id="count-com-casas">0</span>
+          </summary>
+          <div class="comments-body">
+            <form class="form-grid form-comentario" data-apartado="casas" style="margin-bottom: 0.85rem;">
+              <div class="field">
+                <label>Tu nombre o familia</label>
+                <input type="text" class="com-autor" list="dl-familias" placeholder="Quién comenta" required />
+              </div>
+              <div class="field">
+                <label>Comentario</label>
+                <input type="text" class="com-texto" placeholder="Ej. Esta tiene muy buena pinta por el jardín..." required />
+              </div>
+              <div class="field full">
+                <button type="submit" class="btn-primary">Publicar comentario</button>
+              </div>
+            </form>
+            <div id="comentarios-casas" class="cards-list"></div>
+          </div>
+        </details>
       </section>
 
-      <!-- PESTAÑA 4: MONEDERO -->
+      <!-- =====================================================
+           PESTAÑA 4: MONEDERO (SEPARADO EN BOTE vs GASTOS)
+           ===================================================== -->
       <section id="tab-monedero" class="tab-content">
-        <div class="card">
-          <h2>💰 Bote común y señal de reserva</h2>
-          <p class="hint">Control transparente de las aportaciones para la reserva de la casa.</p>
+        <div class="sub-tabs" role="tablist">
+          <button type="button" class="sub-tab-btn active" data-subtab="subtab-bote">🏠 Bote de la casa</button>
+          <button type="button" class="sub-tab-btn" data-subtab="subtab-gastos">🧾 Gastos del viaje</button>
+        </div>
 
-          <div class="progress-wrapper">
-            <div class="progress-info">
-              <span>Recaudado: <strong id="monedero-total">0 €</strong></span>
-              <span>Objetivo: <strong id="monedero-objetivo">600 €</strong></span>
-            </div>
-            <div class="progress-bar">
-              <div id="monedero-barra" class="progress-fill" style="width: 0%;"></div>
-            </div>
+        <!-- SUB-PESTAÑA 4A: BOTE DE LA CASA -->
+        <div id="subtab-bote" class="sub-tab-content active">
+          <div class="section-toolbar">
+            <button type="button" id="btn-toggle-form-monedero" class="btn-primary">➕ Registrar aportación</button>
+            <button type="button" id="btn-copiar-bote" class="btn-whatsapp">📋 Copiar bote</button>
           </div>
 
-          <div id="monedero-total-wrap" class="progress-wrapper hidden">
-            <div class="progress-info">
-              <span>Total casa pagado: <strong id="monedero-total-2">0 €</strong></span>
-              <span>Precio total: <strong id="monedero-objetivo-total">0 €</strong></span>
-            </div>
-            <div class="progress-bar">
-              <div id="monedero-barra-total" class="progress-fill total" style="width: 0%;"></div>
-            </div>
+          <div id="panel-form-monedero" class="card form-panel hidden">
+            <h2>💰 Registrar aportación al bote</h2>
+            <p class="hint">Solo para señal y pago de la casa rural (no mezclar con tickets de compra).</p>
+            <form id="form-monedero" class="form-grid">
+              <div class="field">
+                <label>Familia / Amigo</label>
+                <input type="text" id="mon-familia" list="dl-familias" placeholder="Nombre de familia" required />
+              </div>
+              <div class="field">
+                <label>Cantidad (€)</label>
+                <input type="number" id="mon-cantidad" min="0.01" step="any" value="50" required />
+              </div>
+              <div class="field">
+                <label>Método</label>
+                <select id="mon-metodo">
+                  <option value="Bizum">Bizum</option>
+                  <option value="Revolut">Revolut</option>
+                  <option value="Transferencia">Transferencia</option>
+                  <option value="Efectivo">Efectivo</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Estado</label>
+                <select id="mon-estado">
+                  <option value="Pagado">✅ Pagado</option>
+                  <option value="Pendiente">⏳ Pendiente</option>
+                </select>
+              </div>
+              <div class="field full">
+                <label>Nota (opcional)</label>
+                <input type="text" id="mon-notas" placeholder="Ej. Señal reserva / Segundo pago" />
+              </div>
+              <div class="field full toolbar-group">
+                <button type="submit" id="btn-guardar-monedero" class="btn-primary">Registrar en el bote</button>
+                <button type="button" id="btn-cancelar-monedero" class="btn-sm">Cancelar</button>
+              </div>
+            </form>
           </div>
 
-          <div id="monedero-resumen-familias" class="bote-resumen-box hidden"></div>
+          <div class="card">
+            <h2>🏠 Progreso del bote y reserva</h2>
+            <div class="progress-wrapper">
+              <div class="progress-info">
+                <span>Recaudado: <strong id="monedero-total">0 €</strong></span>
+                <span>Objetivo señal: <strong id="monedero-objetivo">600 €</strong></span>
+              </div>
+              <div class="progress-bar">
+                <div id="monedero-barra" class="progress-fill" style="width: 0%;"></div>
+              </div>
+            </div>
 
-          <details class="rules-details">
-            <summary>📋 Reglas del bote y reservas</summary>
-            <ul>
-              <li>La señal inicial se usa para bloquear la casa elegida por mayoría.</li>
-              <li>Al final del viaje se ajusta la diferencia según asistencia real.</li>
-            </ul>
-          </details>
+            <div id="monedero-total-wrap" class="progress-wrapper hidden">
+              <div class="progress-info">
+                <span>Total casa pagado: <strong id="monedero-total-2">0 €</strong></span>
+                <span>Precio total casa: <strong id="monedero-objetivo-total">0 €</strong></span>
+              </div>
+              <div class="progress-bar">
+                <div id="monedero-barra-total" class="progress-fill total" style="width: 0%;"></div>
+              </div>
+            </div>
 
-          <h3>Registrar aportación</h3>
-          <form id="form-monedero" class="form-grid">
-            <div class="field">
-              <label>Familia / Amigo</label>
-              <input type="text" id="mon-familia" placeholder="Nombre" required />
+            <details class="rules-details">
+              <summary>📋 Reglas del bote y cálculo de cuotas</summary>
+              <ul>
+                <li>El bote cubre únicamente la señal y el alquiler de la casa rural.</li>
+                <li>La cuota estimada de cada familia se calcula automáticamente según la regla elegida en Ajustes.</li>
+                <li>Las compras de comida, barbacoa o gasolina van aparte en <strong>Gastos del viaje</strong>.</li>
+              </ul>
+            </details>
+          </div>
+
+          <div id="monedero-cuotas-card" class="card">
+            <div class="item-header" style="margin-bottom: 0.25rem;">
+              <h3 style="margin: 0;">📊 Cuota por familia (Casa)</h3>
+              <span class="pill neutral" id="monedero-base-badge">Base: Señal</span>
             </div>
-            <div class="field">
-              <label>Cantidad (€)</label>
-              <input type="number" id="mon-cantidad" min="0" step="any" value="50" required />
-            </div>
-            <div class="field">
-              <label>Método</label>
-              <select id="mon-metodo">
-                <option value="Bizum">Bizum</option>
-                <option value="Revolut">Revolut</option>
-                <option value="Transferencia">Transferencia</option>
-                <option value="Efectivo">Efectivo</option>
-              </select>
-            </div>
-            <div class="field">
-              <label>Estado</label>
-              <select id="mon-estado">
-                <option value="Pagado">✅ Pagado</option>
-                <option value="Pendiente">⏳ Pendiente</option>
-              </select>
-            </div>
-            <div class="field full">
-              <label>Nota (opcional)</label>
-              <input type="text" id="mon-notas" placeholder="Ej. Señal 2 adultos" />
-            </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Registrar en el bote</button>
-            </div>
-          </form>
+            <p class="hint" id="monedero-regla-info" style="margin-bottom: 0.5rem;"></p>
+            <div class="table-scroll" id="monedero-tabla-cuotas"></div>
+          </div>
+
+          <h3 style="margin: 0.4rem 0 0.6rem; color: var(--primary); font-size: 0.96rem;">📑 Historial de aportaciones al bote</h3>
+          <div id="lista-monedero" class="cards-list"></div>
         </div>
 
-        <div id="lista-monedero" class="cards-list"></div>
+        <!-- SUB-PESTAÑA 4B: GASTOS COMPARTIDOS (SPLITWISE PRO) -->
+        <div id="subtab-gastos" class="sub-tab-content">
+          <div id="mi-balance-banner" class="my-balance-banner hidden"></div>
 
-        <!-- GASTOS COMPARTIDOS (TIPO SPLITWISE) -->
-        <div class="card">
-          <h2>🧾 Gastos compartidos del viaje</h2>
-          <p class="hint">Apunta aquí los tickets del fin de semana (súper, barbacoa, gasolina...). La app calcula sola quién hace Bizum a quién.</p>
-          <form id="form-gasto" class="form-grid">
-            <div class="field">
-              <label>Quién pagó</label>
-              <select id="gasto-pagador" required></select>
-            </div>
-            <div class="field">
-              <label>Importe (€)</label>
-              <input type="number" id="gasto-importe" min="0" step="any" placeholder="Ej. 85.50" required />
-            </div>
-            <div class="field">
-              <label>Concepto</label>
-              <input type="text" id="gasto-concepto" placeholder="Ej. Compra Mercadona / Carbón" required />
-            </div>
-            <div class="field">
-              <label>Categoría</label>
-              <select id="gasto-categoria">
-                <option value="Comida / Súper">🛒 Comida / Súper</option>
-                <option value="Barbacoa / Bebida">🥩 Barbacoa / Bebida</option>
-                <option value="Casa / Extras">🏡 Casa / Extras</option>
-                <option value="Gasolina / Coche">⛽ Gasolina / Coche</option>
-                <option value="Actividad / Plan">🥾 Actividad / Plan</option>
-                <option value="Otros">📦 Otros</option>
-              </select>
-            </div>
-            <div class="field full">
-              <label>Cómo se reparte</label>
-              <select id="gasto-reparto">
-                <option value="adultos">Por adulto (según la pestaña Familias)</option>
-                <option value="familias">Por familia (a partes iguales)</option>
-                <option value="seleccion">Solo algunos (elegir familias)</option>
-                <option value="personas">Por persona (elegir adultos concretos)</option>
-              </select>
-            </div>
-            <div id="gasto-participantes-wrap" class="field full hidden">
-              <label>Marca las familias que participan en este gasto:</label>
-              <div id="gasto-participantes-lista" class="checks-grid"></div>
-            </div>
-            <div id="gasto-personas-wrap" class="field full hidden">
-              <label>Marca las personas que participan en este gasto:</label>
-              <div id="gasto-personas-lista" class="checks-grid"></div>
-            </div>
-            <div class="field full">
-              <label>Ticket (opcional: hacer foto, galería o PDF)</label>
-              <input type="file" id="gasto-ticket" accept="image/*,application/pdf" />
-            </div>
-            <div class="field full">
-              <button type="submit" id="btn-guardar-gasto" class="btn-primary">Añadir gasto</button>
-            </div>
-          </form>
+          <div class="section-toolbar">
+            <button type="button" id="btn-toggle-form-gasto" class="btn-primary">➕ Nuevo gasto</button>
+            <button type="button" id="btn-copiar-bizums" class="btn-whatsapp">📋 Copiar Bizums</button>
+          </div>
+
+          <div id="panel-form-gasto" class="card form-panel hidden">
+            <h2 id="gasto-form-titulo">🧾 Añadir gasto compartido</h2>
+            <p class="hint">Súper, barbacoa, gasolina o actividades. Las fotos de tickets se comprimen automáticamente para subir rápido.</p>
+            <form id="form-gasto" class="form-grid">
+              <input type="hidden" id="gasto-edit-id" value="" />
+              <div class="field">
+                <label>Quién pagó</label>
+                <select id="gasto-pagador" required></select>
+              </div>
+              <div class="field">
+                <label>Importe total (€)</label>
+                <input type="number" id="gasto-importe" min="0.01" step="any" placeholder="Ej. 85.50" required />
+              </div>
+              <div class="field">
+                <label>Concepto</label>
+                <input type="text" id="gasto-concepto" placeholder="Ej. Compra Mercadona / Carbón" required />
+              </div>
+              <div class="field">
+                <label>Categoría</label>
+                <select id="gasto-categoria">
+                  <option value="Comida / Súper">🛒 Comida / Súper</option>
+                  <option value="Barbacoa / Bebida">🥩 Barbacoa / Bebida</option>
+                  <option value="Casa / Extras">🏡 Casa / Extras</option>
+                  <option value="Gasolina / Coche">⛽ Gasolina / Coche</option>
+                  <option value="Actividad / Plan">🥾 Actividad / Plan</option>
+                  <option value="Otros">📦 Otros</option>
+                </select>
+              </div>
+              <div class="field full">
+                <label>Cómo se reparte</label>
+                <select id="gasto-reparto">
+                  <option value="adultos">Por adulto (según pestaña Familias)</option>
+                  <option value="familias">Por familia (a partes iguales)</option>
+                  <option value="seleccion">Solo algunas familias</option>
+                  <option value="personas">Por persona (elegir adultos concretos)</option>
+                  <option value="exacto">Importes exactos por familia</option>
+                </select>
+              </div>
+              <div id="gasto-participantes-wrap" class="field full hidden">
+                <label>Marca las familias que participan:</label>
+                <div id="gasto-participantes-lista" class="checks-grid"></div>
+              </div>
+              <div id="gasto-personas-wrap" class="field full hidden">
+                <label>Marca las personas que participan:</label>
+                <div id="gasto-personas-lista" class="checks-grid"></div>
+              </div>
+              <div id="gasto-exactos-wrap" class="field full hidden">
+                <label>Indica cuánto corresponde a cada familia (€):</label>
+                <div id="gasto-exactos-lista" class="exact-grid"></div>
+                <div id="gasto-exactos-estado" class="exact-status"></div>
+              </div>
+              <div class="field full">
+                <label>Ticket (opcional: cámara, galería o PDF)</label>
+                <input type="file" id="gasto-ticket" accept="image/*,application/pdf" />
+                <small id="gasto-ticket-actual" class="hint hidden" style="margin: 0.2rem 0 0;"></small>
+              </div>
+              <div class="field full toolbar-group">
+                <button type="submit" id="btn-guardar-gasto" class="btn-primary">Guardar gasto</button>
+                <button type="button" id="btn-cancelar-edit-gasto" class="btn-sm">Cancelar</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="resumen-liquidacion" class="card hidden"></div>
+
+          <div class="filter-bar" id="filtros-gastos">
+            <button type="button" class="filter-btn active" data-gfiltro="TODOS">Todos</button>
+            <button type="button" class="filter-btn" data-gfiltro="GASTOS">🧾 Solo gastos</button>
+            <button type="button" class="filter-btn" data-gfiltro="LIQUIDACIONES">💸 Liquidaciones</button>
+            <button type="button" class="filter-btn" data-gfiltro="MIOS">👤 Mis movimientos</button>
+          </div>
+
+          <div id="lista-gastos" class="cards-list"></div>
         </div>
 
-        <div id="resumen-liquidacion" class="card hidden"></div>
-        <div id="lista-gastos" class="cards-list"></div>
-
-        <div class="card">
-          <h3>💬 Comentarios del Monedero</h3>
-          <form class="form-grid form-comentario" data-apartado="monedero">
-            <div class="field">
-              <label>Tu nombre o familia</label>
-              <input type="text" class="com-autor" placeholder="Quién comenta" required />
-            </div>
-            <div class="field full">
-              <label>Comentario</label>
-              <input type="text" class="com-texto" placeholder="Ej. Acabo de enviar el Bizum..." required />
-            </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Publicar comentario</button>
-            </div>
-          </form>
-          <div id="comentarios-monedero" class="cards-list"></div>
-        </div>
+        <details class="comments-details">
+          <summary>
+            <span>💬 Comentarios del Monedero</span>
+            <span class="pill neutral" id="count-com-monedero">0</span>
+          </summary>
+          <div class="comments-body">
+            <form class="form-grid form-comentario" data-apartado="monedero" style="margin-bottom: 0.85rem;">
+              <div class="field">
+                <label>Tu nombre o familia</label>
+                <input type="text" class="com-autor" list="dl-familias" placeholder="Quién comenta" required />
+              </div>
+              <div class="field">
+                <label>Comentario</label>
+                <input type="text" class="com-texto" placeholder="Ej. Acabo de enviar el Bizum..." required />
+              </div>
+              <div class="field full">
+                <button type="submit" class="btn-primary">Publicar comentario</button>
+              </div>
+            </form>
+            <div id="comentarios-monedero" class="cards-list"></div>
+          </div>
+        </details>
       </section>
 
-      <!-- PESTAÑA 5: IDEAS, COMIDAS Y COCHES -->
+      <!-- =====================================================
+           PESTAÑA 5: IDEAS, COCHES Y CHECKLIST
+           ===================================================== -->
       <section id="tab-ideas" class="tab-content">
-        <div class="card">
+        <div class="section-toolbar">
+          <button type="button" id="btn-toggle-form-idea" class="btn-primary">➕ Nueva aportación</button>
+        </div>
+
+        <div id="panel-form-idea" class="card form-panel hidden">
           <h2>💡 Buzón de ideas, comidas, coches y checklist</h2>
+          <p class="hint">En <strong>Qué no olvidar</strong> podréis apuntaros con «Lo llevo yo» y tachar lo que ya esté listo.</p>
           <form id="form-idea" class="form-grid">
             <div class="field">
               <label>Categoría</label>
@@ -484,56 +622,273 @@
             </div>
             <div class="field">
               <label>Tu nombre</label>
-              <input type="text" id="idea-autor" placeholder="Quién lo propone" required />
+              <input type="text" id="idea-autor" list="dl-familias" placeholder="Quién lo propone" required />
             </div>
             <div class="field full">
               <label>Título</label>
-              <input type="text" id="idea-titulo" placeholder="Ej. Barbacoa sábado / Ruta senderismo" required />
+              <input type="text" id="idea-titulo" placeholder="Ej. Barbacoa sábado / Cafetera italiana" required />
             </div>
             <div class="field full">
               <label>Detalles (opcional)</label>
-              <input type="text" id="idea-desc" placeholder="Horarios, cosas que hacen falta..." />
+              <input type="text" id="idea-desc" placeholder="Horarios, plazas de coche o detalles..." />
             </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Publicar aportación</button>
+            <div class="field full toolbar-group">
+              <button type="submit" id="btn-guardar-idea" class="btn-primary">Publicar aportación</button>
+              <button type="button" id="btn-cancelar-idea" class="btn-sm">Cancelar</button>
             </div>
           </form>
         </div>
 
-        <div class="filter-bar">
-          <button class="filter-btn active" data-cat="TODAS">Todas</button>
-          <button class="filter-btn" data-cat="Plan / Actividad">🥾 Planes</button>
-          <button class="filter-btn" data-cat="Comida / Compra">🛒 Comida</button>
-          <button class="filter-btn" data-cat="Coche / Viaje">🚗 Coches</button>
-          <button class="filter-btn" data-cat="Qué no olvidar">🎒 Checklist</button>
+        <div class="filter-bar" id="filtros-ideas">
+          <button type="button" class="filter-btn active" data-cat="TODAS">Todas</button>
+          <button type="button" class="filter-btn" data-cat="Plan / Actividad">🥾 Planes</button>
+          <button type="button" class="filter-btn" data-cat="Comida / Compra">🛒 Comida</button>
+          <button type="button" class="filter-btn" data-cat="Coche / Viaje">🚗 Coches</button>
+          <button type="button" class="filter-btn" data-cat="Qué no olvidar">🎒 Checklist</button>
         </div>
 
         <div id="lista-ideas" class="cards-list"></div>
 
-        <div class="card">
-          <h3>💬 Comentarios de Ideas</h3>
-          <form class="form-grid form-comentario" data-apartado="ideas">
-            <div class="field">
-              <label>Tu nombre o familia</label>
-              <input type="text" class="com-autor" placeholder="Quién comenta" required />
-            </div>
-            <div class="field full">
-              <label>Comentario</label>
-              <input type="text" class="com-texto" placeholder="Escribe tu comentario..." required />
-            </div>
-            <div class="field full">
-              <button type="submit" class="btn-primary">Publicar comentario</button>
-            </div>
-          </form>
-          <div id="comentarios-ideas" class="cards-list"></div>
-        </div>
+        <details class="comments-details">
+          <summary>
+            <span>💬 Comentarios de Ideas</span>
+            <span class="pill neutral" id="count-com-ideas">0</span>
+          </summary>
+          <div class="comments-body">
+            <form class="form-grid form-comentario" data-apartado="ideas" style="margin-bottom: 0.85rem;">
+              <div class="field">
+                <label>Tu nombre o familia</label>
+                <input type="text" class="com-autor" list="dl-familias" placeholder="Quién comenta" required />
+              </div>
+              <div class="field">
+                <label>Comentario</label>
+                <input type="text" class="com-texto" placeholder="Escribe tu comentario..." required />
+              </div>
+              <div class="field full">
+                <button type="submit" class="btn-primary">Publicar comentario</button>
+              </div>
+            </form>
+            <div id="comentarios-ideas" class="cards-list"></div>
+          </div>
+        </details>
       </section>
     </main>
+  </div>
+
+  <!-- SUGERENCIAS DE FAMILIAS PARA INPUTS -->
+  <datalist id="dl-familias"></datalist>
+
+  <!-- =====================================================
+       MODALES REALES (AJUSTES, FASE 2, PIN, ASIGNAR, SALDAR)
+       ===================================================== -->
+  <!-- MODAL 1: AJUSTES DEL ORGANIZADOR + LIMPIEZA SELECTIVA -->
+  <div id="modal-ajustes" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>⚙️ Ajustes del organizador</h2>
+        <button type="button" class="modal-close" data-close-modal="modal-ajustes">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-ajustes" class="form-grid">
+          <div class="field">
+            <label>Fase del viaje</label>
+            <select id="aj-fase">
+              <option value="1">🟢 Fase 1: Cuadrando</option>
+              <option value="2">🟡 Fase 2: Logística activa</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>🌙 Noches del viaje</label>
+            <input type="number" id="aj-noches" min="1" max="30" value="2" required />
+          </div>
+          <div class="field full">
+            <button type="button" id="btn-aplicar-noches-todas" class="btn-sm">
+              🌙 Aplicar estas noches a todas las familias actuales
+            </button>
+          </div>
+          <div class="field full">
+            <label>Regla de reparto de la casa y bote</label>
+            <select id="aj-regla-casa">
+              <option value="adultos">Solo adultos (niños y bebés 0 €)</option>
+              <option value="adultos_ninos50">Adultos + niños al 50% (bebés 0 €)</option>
+              <option value="adultos_noches">Por adulto × noches (niños y bebés 0 €)</option>
+              <option value="adultos_ninos50_noches">Por (adultos + niños 50%) × noches</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Objetivo señal (€)</label>
+            <input type="number" id="aj-objetivo-bote" min="1" step="any" required />
+          </div>
+          <div class="field">
+            <label>Precio total casa (€ · 0 = ocultar barra)</label>
+            <input type="number" id="aj-objetivo-total" min="0" step="any" required />
+          </div>
+          <div class="field">
+            <label>Fecha definitiva</label>
+            <input type="date" id="aj-fecha" />
+          </div>
+          <div class="field">
+            <label>Nombre de la casa</label>
+            <input type="text" id="aj-casa" placeholder="Por confirmar" />
+          </div>
+          <div class="field full">
+            <label>Horarios</label>
+            <input type="text" id="aj-horarios" placeholder="Entrada 17:00 · Salida 12:00" />
+          </div>
+          <div class="field full">
+            <label>Enlace Google Maps</label>
+            <input type="url" id="aj-maps" placeholder="https://maps.google.com/..." />
+          </div>
+          <div class="field full modal-footer" style="margin-top: 0.25rem;">
+            <button type="button" class="btn-sm" data-close-modal="modal-ajustes">Cerrar</button>
+            <button type="submit" id="btn-guardar-ajustes" class="btn-primary">Guardar ajustes</button>
+          </div>
+        </form>
+
+        <!-- ZONA DE COPIA DE SEGURIDAD Y LIMPIEZA SELECTIVA -->
+        <div class="danger-zone">
+          <h3>🧹 Limpiar datos / Nuevo arranque</h3>
+          <p class="hint" style="margin-bottom: 0.65rem;">
+            Útil para borrar pruebas antes de empezar en serio o reiniciar para otro viaje. <strong>Familias</strong> viene desmarcado para conservar a tu grupo y sus PINes.
+          </p>
+          <button type="button" id="btn-exportar-backup" class="btn-sm" style="margin-bottom: 0.75rem;">
+            📥 Descargar copia de seguridad (.json)
+          </button>
+
+          <div class="checks-grid" style="margin-bottom: 0.75rem;">
+            <label class="check-item"><input type="checkbox" class="wipe-check" value="gastos_compartidos" /><span>🧾 Gastos y Bizums</span></label>
+            <label class="check-item"><input type="checkbox" class="wipe-check" value="monedero" /><span>💰 Movimientos del bote</span></label>
+            <label class="check-item"><input type="checkbox" class="wipe-check" value="fechas" /><span>📅 Fechas y votos</span></label>
+            <label class="check-item"><input type="checkbox" class="wipe-check" value="casas" /><span>🏠 Casas candidatas</span></label>
+            <label class="check-item"><input type="checkbox" class="wipe-check" value="ideas" /><span>💡 Ideas y checklist</span></label>
+            <label class="check-item"><input type="checkbox" class="wipe-check" value="comentarios" /><span>💬 Comentarios</span></label>
+            <label class="check-item"><input type="checkbox" class="wipe-check" value="fase2" /><span>🟡 Fase 2 (hab. y menú)</span></label>
+            <label class="check-item"><input type="checkbox" class="wipe-check" value="familias" /><span style="color: var(--danger);">⚠️ Familias (todo)</span></label>
+          </div>
+
+          <div class="field" style="margin-bottom: 0.6rem;">
+            <label>Escribe <strong>LIMPIAR</strong> para confirmar el borrado:</label>
+            <input type="text" id="wipe-confirm-input" placeholder="LIMPIAR" autocomplete="off" />
+          </div>
+          <button type="button" id="btn-ejecutar-limpieza" class="btn-sm btn-danger">
+            🗑️ Borrar apartados marcados
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: DATOS PRÁCTICOS DE LA CASA (FASE 2) -->
+  <div id="modal-f2-info" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🔑 Datos prácticos de la casa</h2>
+        <button type="button" class="modal-close" data-close-modal="modal-f2-info">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-f2-info" class="form-grid">
+          <div class="field full">
+            <label>Contacto del propietario (nombre y teléfono)</label>
+            <input type="text" id="f2i-propietario" placeholder="Ej. Antonio · 600 123 456" />
+          </div>
+          <div class="field full">
+            <label>Recogida de llaves / llegada</label>
+            <input type="text" id="f2i-llaves" placeholder="Ej. Caja con código en la entrada a las 17:00" />
+          </div>
+          <div class="field full">
+            <label>Sábanas y toallas</label>
+            <input type="text" id="f2i-sabanas" placeholder="Ej. Sábanas incluidas, llevar toallas de piscina" />
+          </div>
+          <div class="field full">
+            <label>Normas y extras (fianza, leña, piscina...)</label>
+            <textarea id="f2i-normas" rows="3" placeholder="Ej. Fianza 200 €, primera carga de leña gratis"></textarea>
+          </div>
+          <div class="field full modal-footer" style="margin-top: 0.25rem;">
+            <button type="button" class="btn-sm" data-close-modal="modal-f2-info">Cancelar</button>
+            <button type="submit" id="btn-guardar-f2-info" class="btn-primary">Guardar datos</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: VALIDACIÓN DE PIN / ADMIN -->
+  <div id="modal-auth" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width: 400px;">
+      <div class="modal-header">
+        <h2 id="modal-auth-titulo">🔐 Confirmación requerida</h2>
+        <button type="button" class="modal-close" id="btn-auth-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="modal-auth-desc" class="hint" style="margin-bottom: 0.85rem;"></p>
+        <form id="form-auth">
+          <div class="field">
+            <label id="modal-auth-label">Introduce el PIN o clave</label>
+            <input type="password" id="auth-input" autocomplete="off" required />
+          </div>
+          <p id="auth-error" class="error-msg hidden">PIN o clave incorrectos.</p>
+          <div class="modal-footer">
+            <button type="button" class="btn-sm" id="btn-auth-cancel">Cancelar</button>
+            <button type="submit" class="btn-primary">Confirmar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: ASIGNAR FAMILIA EN FASE 2 -->
+  <div id="modal-f2-asignar" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width: 400px;">
+      <div class="modal-header">
+        <h2 id="modal-f2-asig-titulo">👤 Asignar familia</h2>
+        <button type="button" class="modal-close" data-close-modal="modal-f2-asignar">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-f2-asignar">
+          <div class="field">
+            <label>Selecciona la familia</label>
+            <select id="f2-asig-select"></select>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-sm" data-close-modal="modal-f2-asignar">Cancelar</button>
+            <button type="submit" class="btn-primary">Guardar asignación</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: SALDAR BIZUM (CON IMPORTE PARCIAL EDITABLE) -->
+  <div id="modal-saldar" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width: 420px;">
+      <div class="modal-header">
+        <h2>💸 Confirmar Bizum recibido</h2>
+        <button type="button" class="modal-close" data-close-modal="modal-saldar">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="modal-saldar-desc" class="hint" style="margin-bottom: 0.85rem;"></p>
+        <form id="form-saldar" class="form-grid">
+          <div class="field full">
+            <label>Importe recibido (€ · puedes editarlo si es pago parcial)</label>
+            <input type="number" id="saldar-importe" min="0.01" step="0.01" required />
+          </div>
+          <div class="field full" id="saldar-pin-wrap">
+            <label id="saldar-pin-label">PIN de quien recibe el dinero (o clave Admin)</label>
+            <input type="password" id="saldar-pin" autocomplete="off" />
+          </div>
+          <p id="saldar-error" class="error-msg hidden full">PIN o clave incorrectos.</p>
+          <div class="field full modal-footer" style="margin-top: 0.25rem;">
+            <button type="button" class="btn-sm" data-close-modal="modal-saldar">Cancelar</button>
+            <button type="submit" id="btn-confirmar-saldar" class="btn-primary">✅ Confirmar pago</button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 
   <!-- AVISO EN TIEMPO REAL (TOAST) -->
   <div id="rt-toast" class="rt-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=3.2"></script>
+  <script src="app.js?v=4.0"></script>
 </body>
 </html>
