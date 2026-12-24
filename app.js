@@ -1,11 +1,14 @@
 // =======================================================
-// CONFIGURACIÓN DEL PROYECTO — ESCAPADA RURAL 2027 (v4.0)
+// CONFIGURACIÓN DEL PROYECTO — ESCAPADA RURAL 2027 (v4.0.1)
 // =======================================================
 const SUPABASE_URL = "https://rzorlcsjkfhhtqpvehin.supabase.co";
 const SUPABASE_KEY = "sb_publishable_6hguXUk0zhIMKEMcMiiZHg_pFqR6drU";
 const CLAVE_GRUPO = "RURAL2027";
-const CLAVE_ADMIN = "CAPO27";
-const APP_VERSION = "v4.0";
+const ADMIN_HASH_SHA256 = "2059a9adc9e144c07d9a2589716e9dca8754da75414288d0ef872b1491d2dc63";
+const APP_VERSION = "v4.0.1";
+
+// "auto" = activo del 20 dic al 7 ene | true = forzar | false = desactivar
+const MODO_NAVIDAD = "auto";
 
 let OBJETIVO_BOTE = 600;
 let OBJETIVO_TOTAL = 0;
@@ -52,7 +55,7 @@ let state = {
 };
 
 // =======================================================
-// UTILIDADES GENERALES
+// UTILIDADES GENERALES Y CRIPTOGRAFÍA SHA-256
 // =======================================================
 function escapeHtml(text) {
   const div = document.createElement("div");
@@ -85,6 +88,110 @@ function formatearEur(num) {
 
 function parseNumero(val) {
   return Number(String(val ?? "").replace(",", "."));
+}
+
+// SHA-256 nativo con fallback en JS puro (funciona también fuera de HTTPS)
+function sha256Fallback(ascii) {
+  function rightRotate(value, amount) {
+    return (value >>> amount) | (value << (32 - amount));
+  }
+  const mathPow = Math.pow;
+  const maxWord = mathPow(2, 32);
+  let result = "";
+  const words = [];
+  const asciiBitLength = ascii.length * 8;
+  const hash = [];
+  const k = [];
+  let primeCounter = 0;
+  const isComposite = {};
+
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+
+  ascii += "\x80";
+  while ((ascii.length % 64) - 56) ascii += "\x00";
+  for (let i = 0; i < ascii.length; i++) {
+    const j = ascii.charCodeAt(i);
+    words[i >> 2] |= j << (((3 - i) % 4) * 8);
+  }
+  words[words.length] = (asciiBitLength / maxWord) | 0;
+  words[words.length] = asciiBitLength;
+
+  for (let j = 0; j < words.length;) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = hash.slice(0);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15], w2 = w[i - 2];
+      const a = hash[0], e = hash[4];
+      const temp1 = hash[7]
+        + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+        + ((e & hash[5]) ^ (~e & hash[6]))
+        + k[i]
+        + (w[i] = i < 16
+          ? w[i]
+          : (w[i - 16]
+            + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+            + w[i - 7]
+            + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) | 0);
+      const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+        + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash.unshift((temp1 + temp2) | 0);
+      hash[4] = (hash[4] + temp1) | 0;
+      hash.pop();
+    }
+    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+  }
+
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j + 1; j--) {
+      const b = (hash[i] >> (j * 8)) & 255;
+      result += (b < 16 ? "0" : "") + b.toString(16);
+    }
+  }
+  return result;
+}
+
+async function sha256Hex(texto) {
+  const bytes = new TextEncoder().encode(texto);
+  if (window.crypto && window.crypto.subtle) {
+    const hashBuffer = await window.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  let bin = "";
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return sha256Fallback(bin);
+}
+
+async function esClaveAdmin(valor) {
+  const normalizada = String(valor || "").trim().toUpperCase();
+  if (!normalizada) return false;
+  const hash = await sha256Hex(normalizada);
+  return hash === ADMIN_HASH_SHA256;
+}
+
+function aplicarModoNavidad() {
+  let activo = false;
+  if (MODO_NAVIDAD === true) {
+    activo = true;
+  } else if (MODO_NAVIDAD === "auto") {
+    const hoy = new Date();
+    const mes = hoy.getMonth() + 1;
+    const dia = hoy.getDate();
+    activo = (mes === 12 && dia >= 20) || (mes === 1 && dia <= 7);
+  }
+
+  document.body.classList.toggle("modo-navidad", activo);
+  const banner = document.getElementById("navidad-banner");
+  const gateNav = document.getElementById("gate-navidad");
+  if (banner) banner.classList.toggle("hidden", !activo);
+  if (gateNav) gateNav.classList.toggle("hidden", !activo);
 }
 
 let toastTimer = null;
@@ -202,10 +309,11 @@ document.getElementById("modal-auth").addEventListener("click", (e) => {
   if (e.target.id === "modal-auth") finalizarAuth(false);
 });
 
-document.getElementById("form-auth").addEventListener("submit", (e) => {
+document.getElementById("form-auth").addEventListener("submit", async (e) => {
   e.preventDefault();
   const val = document.getElementById("auth-input").value.trim();
-  if (authValidator && authValidator(val)) {
+  const ok = authValidator ? await authValidator(val) : false;
+  if (ok) {
     finalizarAuth(true);
   } else {
     document.getElementById("auth-error").classList.remove("hidden");
@@ -218,7 +326,7 @@ async function pedirClaveAdmin(motivo = "realizar esta acción de organizador") 
     titulo: "🔑 Acceso de organizador",
     desc: `Introduce la clave de organizador para ${motivo}. Quedará desbloqueada en esta pestaña.`,
     label: "Clave de organizador",
-    validar: (v) => v.toUpperCase() === CLAVE_ADMIN.toUpperCase()
+    validar: async (v) => await esClaveAdmin(v)
   });
   if (ok) {
     activarAdminSesion();
@@ -241,8 +349,8 @@ async function verificarPinFamiliaOAdmin(familiaNombre, accionTexto) {
     titulo: `🔐 PIN de ${familiaNombre}`,
     desc: `Introduce el PIN de "${familiaNombre}" (o la clave de organizador) para ${accionTexto}.`,
     label: "PIN personal o clave Admin",
-    validar: (v) => {
-      if (v.toUpperCase() === CLAVE_ADMIN.toUpperCase()) {
+    validar: async (v) => {
+      if (await esClaveAdmin(v)) {
         activarAdminSesion();
         return true;
       }
@@ -260,6 +368,16 @@ document.getElementById("btn-admin-lock").addEventListener("click", async () => 
   }
 });
 
+// Recarga limpia (especialmente útil en app instalada en iPhone)
+document.getElementById("btn-recargar-app").addEventListener("click", () => {
+  mostrarToast("🔄 Actualizando aplicación...");
+  const url = new URL(window.location.href);
+  url.searchParams.set("r", String(Date.now()));
+  setTimeout(() => {
+    window.location.replace(url.toString());
+  }, 180);
+});
+
 // =======================================================
 // REALTIME INTELIGENTE (CON DEBOUNCE)
 // =======================================================
@@ -268,7 +386,7 @@ let rtDebounceTimer = null;
 let ignorarSiguienteEventoLocal = false;
 
 const ETIQUETAS_TABLA = {
-  familias: "Familias",
+  familias: "Asistentes",
   fechas: "Fechas",
   votos_fechas: "Votos de fechas",
   casas: "Casas",
@@ -302,7 +420,7 @@ function programarRecargaRealtime(tabla, eventType) {
 
 function iniciarRealtime() {
   if (rtChannel) return;
-  rtChannel = db.channel("escapada-realtime-v4");
+  rtChannel = db.channel("escapada-realtime-v401");
 
   Object.keys(ETIQUETAS_TABLA).forEach((tabla) => {
     rtChannel.on(
@@ -345,7 +463,7 @@ document.getElementById("gate-form").addEventListener("submit", (e) => {
 
 function actualizarLabelUsuario() {
   const lbl = document.getElementById("usuario-activo-label");
-  if (lbl) lbl.textContent = state.usuarioActivo || "Elegir familia";
+  if (lbl) lbl.textContent = state.usuarioActivo || "Elegir ficha";
 
   if (state.usuarioActivo) {
     const monFam = document.getElementById("mon-familia");
@@ -392,12 +510,12 @@ document.getElementById("form-f2-asignar").addEventListener("submit", async (e) 
 
 document.getElementById("btn-cambiar-usuario").addEventListener("click", () => {
   if (state.familias.length === 0) {
-    mostrarToast("Apunta primero una familia en la pestaña Familias");
+    mostrarToast("Apunta primero una ficha en la pestaña Asistentes");
     return;
   }
   const nombres = state.familias.map((f) => f.nombre);
   abrirModalSelectorFamilia({
-    titulo: "👤 ¿Qué familia eres?",
+    titulo: "👤 ¿Qué ficha eres?",
     opciones: nombres,
     actual: state.usuarioActivo || nombres[0],
     onConfirm: (elegida) => {
@@ -407,13 +525,14 @@ document.getElementById("btn-cambiar-usuario").addEventListener("click", () => {
       renderFamilias();
       renderFechas();
       renderGastosCompartidos();
+      renderChecklist();
       mostrarToast(`👤 Activo como ${elegida}`);
     }
   });
 });
 
 // =======================================================
-// 2. NAVEGACIÓN POR PESTAÑAS Y SUB-PESTAÑAS
+// 2. NAVEGACIÓN POR PESTAÑAS Y SUB-PESTAÑAS INDEPENDIENTES
 // =======================================================
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -427,14 +546,18 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 
 document.querySelectorAll(".sub-tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".sub-tab-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".sub-tab-content").forEach((c) => c.classList.remove("active"));
+    const grupo = btn.dataset.subtabGroup;
+    document
+      .querySelectorAll(`.sub-tab-btn[data-subtab-group="${grupo}"]`)
+      .forEach((b) => b.classList.remove("active"));
+    document
+      .querySelectorAll(`.sub-tab-content[data-subtab-group="${grupo}"]`)
+      .forEach((c) => c.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(btn.dataset.subtab).classList.add("active");
   });
 });
 
-// Helpers para paneles desplegables de formularios
 function togglePanel(panelId, forzarAbrir = null) {
   const panel = document.getElementById(panelId);
   if (!panel) return;
@@ -525,7 +648,7 @@ document.getElementById("form-ajustes").addEventListener("submit", async (e) => 
 
 document.getElementById("btn-aplicar-noches-todas").addEventListener("click", async () => {
   const nuevasNoches = Math.max(1, Number(document.getElementById("aj-noches").value || 2));
-  if (!confirm(`¿Actualizar todas las familias actuales (${state.familias.length}) a ${nuevasNoches} noches?`)) {
+  if (!confirm(`¿Actualizar todas las fichas actuales (${state.familias.length}) a ${nuevasNoches} noches?`)) {
     return;
   }
   ignorarSiguienteEventoLocal = true;
@@ -539,7 +662,7 @@ document.getElementById("btn-aplicar-noches-todas").addEventListener("click", as
     alert("Error al actualizar noches: " + error.message);
     return;
   }
-  mostrarToast(`🌙 Todas las familias actualizadas a ${nuevasNoches} noches`);
+  mostrarToast(`🌙 Todas las fichas actualizadas a ${nuevasNoches} noches`);
   cargarTodo();
 });
 
@@ -599,7 +722,7 @@ document.getElementById("btn-ejecutar-limpieza").addEventListener("click", async
     ideas: `${state.ideas.length} ideas/checklist`,
     comentarios: `${state.comentarios.length} comentarios`,
     fase2: `${state.f2Habitaciones.length} habitaciones y ${state.f2Menu.length} turnos de menú`,
-    familias: `${state.familias.length} familias (incluidos PINes)`
+    familias: `${state.familias.length} fichas de asistentes (incluidos PINes)`
   };
 
   const listaMsg = marcados.map((m) => `• ${resumenConteos[m]}`).join("\n");
@@ -708,6 +831,7 @@ async function cargarTodo() {
   renderSelectoresGastos();
   renderGastosCompartidos();
   renderIdeas();
+  renderChecklist();
   renderTodosComentarios();
 }
 
@@ -753,7 +877,7 @@ function renderResumenGlobal() {
   document.getElementById("stat-familias").textContent = state.familias.length;
   document.getElementById("stat-camas").textContent = `${tot.adultos} 🧔 · ${tot.ninos} 👧`;
   document.getElementById("stat-extras").textContent = `${tot.bebes} 👶 · ${tot.mascotas} 🐶`;
-  document.getElementById("stat-bote").textContent = `${Math.round(totalPagado * 100) / 100} €`;
+  document.getElementById("stat-bote").textContent = formatearEur(totalPagado);
 
   const nochesBadge = document.getElementById("fechas-noches-badge");
   if (nochesBadge) {
@@ -788,7 +912,7 @@ function inicializarFase2() {
 
   if (FASE_ACTUAL < 2) {
     panel.classList.add("hidden");
-    if (badge) badge.textContent = "🟢 Fase 1: Cuadrando familias y fechas";
+    if (badge) badge.textContent = "🟢 Fase 1: Cuadrando asistentes y fechas";
     return;
   }
 
@@ -832,7 +956,7 @@ function inicializarFase2() {
           </div>
           ${h.camas_desc ? `<div class="item-meta">${escapeHtml(h.camas_desc)}</div>` : ""}
           <div class="item-actions">
-            <button class="btn-sm" onclick="reasignarHabitacionF2('${h.id}')">👤 Asignar familia</button>
+            <button class="btn-sm" onclick="reasignarHabitacionF2('${h.id}')">👤 Asignar</button>
             <button class="btn-sm btn-danger" onclick="borrarFase2Item('fase2_habitaciones', '${h.id}')">🗑️</button>
           </div>
         </div>
@@ -985,15 +1109,15 @@ window.borrarFase2Item = async (tabla, id) => {
 };
 
 // =======================================================
-// 6. MÓDULO FAMILIAS (NOCHES + RENOMBRE EN CASCADA + PIN)
+// 6. MÓDULO ASISTENTES (1 ADULTO POR DEFECTO + NOCHES + PIN)
 // =======================================================
 function resetFormFamilia(ocultar = true) {
   document.getElementById("form-familia").reset();
   document.getElementById("fam-edit-id").value = "";
-  document.getElementById("fam-adultos").value = 2;
+  document.getElementById("fam-adultos").value = 1;
   document.getElementById("fam-noches").value = NOCHES_VIAJE;
-  document.getElementById("fam-form-titulo").textContent = "👨‍👩‍👧‍👦 Apunta tu familia o grupo";
-  document.getElementById("btn-guardar-familia").textContent = "Guardar familia";
+  document.getElementById("fam-form-titulo").textContent = "👥 Apúntate (solo, pareja o familia)";
+  document.getElementById("btn-guardar-familia").textContent = "Guardar ficha";
   if (ocultar) togglePanel("panel-form-familia", false);
 }
 
@@ -1003,6 +1127,7 @@ document.getElementById("btn-toggle-form-familia").addEventListener("click", () 
     resetFormFamilia(false);
     togglePanel("panel-form-familia", true);
   } else {
+    document.getElementById("fam-adultos").value = 1;
     document.getElementById("fam-noches").value = NOCHES_VIAJE;
     togglePanel("panel-form-familia");
   }
@@ -1026,7 +1151,6 @@ async function renombrarFamiliaEnCascada(nombreViejo, nombreNuevo) {
     db.from("fase2_menu").update({ encargado: nombreNuevo }).eq("encargado", nombreViejo)
   ]);
 
-  // Actualizar participantes e importes_exactos dentro de gastos_compartidos
   for (const g of state.gastos) {
     let cambio = false;
     let nuevosPart = g.participantes;
@@ -1074,7 +1198,7 @@ document.getElementById("form-familia").addEventListener("submit", async (e) => 
   const pin = document.getElementById("fam-pin").value.trim();
 
   if (!pin) {
-    alert("Debes indicar un PIN personal para proteger tu familia.");
+    alert("Debes indicar un PIN personal para proteger tu ficha.");
     return;
   }
 
@@ -1082,7 +1206,7 @@ document.getElementById("form-familia").addEventListener("submit", async (e) => 
     (f) => f.nombre.toLowerCase() === nombre.toLowerCase() && String(f.id) !== String(editId)
   );
   if (duplicado) {
-    alert(`Ya existe una familia llamada "${duplicado.nombre}". Usa un nombre distinto o edita la existente.`);
+    alert(`Ya existe una ficha llamada "${duplicado.nombre}". Usa un nombre distinto o edita la existente.`);
     return;
   }
 
@@ -1112,27 +1236,27 @@ document.getElementById("form-familia").addEventListener("submit", async (e) => 
       ignorarSiguienteEventoLocal = false;
       btn.disabled = false;
       btn.textContent = "Guardar cambios";
-      alert("Error al actualizar la familia: " + error.message);
+      alert("Error al actualizar la ficha: " + error.message);
       return;
     }
     if (anterior && anterior.nombre !== nombre) {
       await renombrarFamiliaEnCascada(anterior.nombre, nombre);
     }
-    mostrarToast("✅ Familia actualizada");
+    mostrarToast("✅ Ficha actualizada");
   } else {
     const { error } = await db.from("familias").insert([payload]);
     if (error) {
       ignorarSiguienteEventoLocal = false;
       btn.disabled = false;
-      btn.textContent = "Guardar familia";
-      alert("Error al guardar la familia: " + error.message);
+      btn.textContent = "Guardar ficha";
+      alert("Error al guardar la ficha: " + error.message);
       return;
     }
     if (!state.usuarioActivo) {
       state.usuarioActivo = nombre;
       localStorage.setItem("escapada_usuario", nombre);
     }
-    mostrarToast("✅ Familia añadida");
+    mostrarToast("✅ ¡Apuntado en la lista!");
   }
 
   btn.disabled = false;
@@ -1143,11 +1267,11 @@ document.getElementById("form-familia").addEventListener("submit", async (e) => 
 window.editarFamilia = async (id) => {
   const f = state.familias.find((item) => String(item.id) === String(id));
   if (!f) return;
-  if (!(await verificarPinFamiliaOAdmin(f.nombre, "editar esta familia"))) return;
+  if (!(await verificarPinFamiliaOAdmin(f.nombre, "editar esta ficha"))) return;
 
   document.getElementById("fam-edit-id").value = f.id;
   document.getElementById("fam-nombre").value = f.nombre || "";
-  document.getElementById("fam-adultos").value = f.adultos ?? 2;
+  document.getElementById("fam-adultos").value = f.adultos ?? 1;
   document.getElementById("fam-ninos").value = f.ninos ?? 0;
   document.getElementById("fam-bebes").value = f.bebes ?? 0;
   document.getElementById("fam-mascotas").value = f.mascotas ?? 0;
@@ -1173,17 +1297,17 @@ window.borrarFamilia = async (id) => {
   const { error } = await db.from("familias").delete().eq("id", id);
   if (error) {
     ignorarSiguienteEventoLocal = false;
-    alert("Error al borrar familia: " + error.message);
+    alert("Error al borrar ficha: " + error.message);
     return;
   }
-  mostrarToast("🗑️ Familia eliminada");
+  mostrarToast("🗑️ Ficha eliminada");
   cargarTodo();
 };
 
 document.getElementById("btn-copiar-familias").addEventListener("click", () => {
   const tot = getTotalesGrupo();
   const lineas = [
-    `🏡 *Escapada Rural 2027 — Familias (${state.familias.length})*`,
+    `🏡 *Escapada Rural 2027 — Asistentes (${state.familias.length} fichas)*`,
     `👥 ${tot.adultos} adultos · ${tot.ninos} niños · ${tot.bebes} bebés · ${tot.mascotas} mascotas`,
     `🛏️ Camas necesarias: ${tot.camas} (estancia base: ${NOCHES_VIAJE} noches)`,
     ""
@@ -1201,7 +1325,6 @@ function renderFamilias() {
   const alertBox = document.getElementById("resumen-alergias");
   const avisoExtra = document.getElementById("aviso-familias-extra");
 
-  // Avisos útiles de noches distintas o pendientes
   const pendientes = state.familias.filter((f) => f.estado === "Pendiente");
   const nochesDistintas = state.familias.filter(
     (f) => f.estado !== "Solo visita" && Number(f.noches || NOCHES_VIAJE) !== NOCHES_VIAJE
@@ -1234,7 +1357,7 @@ function renderFamilias() {
   }
 
   if (state.familias.length === 0) {
-    cont.innerHTML = `<div class="card"><p class="hint" style="margin: 0;">Aún no se ha apuntado nadie. Pulsa <strong>➕ Apuntar familia</strong> arriba.</p></div>`;
+    cont.innerHTML = `<div class="card"><p class="hint" style="margin: 0;">Aún no se ha apuntado nadie. Pulsa <strong>➕ Apuntarse</strong> arriba.</p></div>`;
     return;
   }
 
@@ -1242,10 +1365,10 @@ function renderFamilias() {
     const noches = Number(f.noches || NOCHES_VIAJE);
     const pillEstado = f.estado === "Confirmado" ? "" : f.estado === "Pendiente" ? "warn" : "neutral";
     const chips = [
-      `<span class="chip">🧔 ${f.adultos} adultos</span>`,
-      f.ninos > 0 ? `<span class="chip">👧 ${f.ninos} niños</span>` : "",
-      f.bebes > 0 ? `<span class="chip">👶 ${f.bebes} bebés</span>` : "",
-      f.mascotas > 0 ? `<span class="chip">🐶 ${f.mascotas} mascotas</span>` : "",
+      `<span class="chip">🧔 ${f.adultos} ${Number(f.adultos) === 1 ? "adulto" : "adultos"}</span>`,
+      f.ninos > 0 ? `<span class="chip">👧 ${f.ninos} ${Number(f.ninos) === 1 ? "niño" : "niños"}</span>` : "",
+      f.bebes > 0 ? `<span class="chip">👶 ${f.bebes} ${Number(f.bebes) === 1 ? "bebé" : "bebés"}</span>` : "",
+      f.mascotas > 0 ? `<span class="chip">🐶 ${f.mascotas} ${Number(f.mascotas) === 1 ? "mascota" : "mascotas"}</span>` : "",
       f.estado !== "Solo visita" ? `<span class="chip">🌙 ${noches} ${noches === 1 ? "noche" : "noches"}</span>` : ""
     ].filter(Boolean).join("");
 
@@ -1281,11 +1404,12 @@ window.seleccionarComoYo = (nombre) => {
   renderFamilias();
   renderFechas();
   renderGastosCompartidos();
+  renderChecklist();
   mostrarToast(`👤 Activo como ${nombre}`);
 };
 
 // =======================================================
-// 7. MÓDULO FECHAS (CON EDICIÓN Y BORRADO PROTEGIDOS)
+// 7. MÓDULO FECHAS (ENCUESTA VISUAL ESTILO WHATSAPP)
 // =======================================================
 function resetFormFecha(ocultar = true) {
   document.getElementById("form-fecha").reset();
@@ -1371,42 +1495,108 @@ window.borrarFecha = async (id) => {
 
 function renderFechas() {
   const cont = document.getElementById("lista-fechas");
+  const liderCard = document.getElementById("fechas-lider-card");
+
   if (state.fechas.length === 0) {
+    if (liderCard) liderCard.classList.add("hidden");
     cont.innerHTML = `<div class="card"><p class="hint" style="margin: 0;">No hay fechas propuestas todavía. Pulsa <strong>➕ Proponer fecha</strong> arriba.</p></div>`;
     return;
   }
 
-  const conteos = state.fechas.map((f) => {
-    const votos = state.votosFechas.filter((v) => v.fecha_id === f.id);
-    const si = votos.filter((v) => v.disponibilidad === "si");
-    const depende = votos.filter((v) => v.disponibilidad === "depende");
-    const no = votos.filter((v) => v.disponibilidad === "no");
-    return { ...f, votos, si, depende, no };
-  });
+  const totalFichas = state.familias.length;
+  const nombresTodas = state.familias.map((f) => f.nombre);
 
-  const maxSi = Math.max(...conteos.map((c) => c.si.length));
+  const conteos = state.fechas
+    .map((f) => {
+      const votos = state.votosFechas.filter((v) => v.fecha_id === f.id);
+      const si = votos.filter((v) => v.disponibilidad === "si");
+      const depende = votos.filter((v) => v.disponibilidad === "depende");
+      const no = votos.filter((v) => v.disponibilidad === "no");
+      const yaVotaron = new Set(votos.map((v) => v.familia_nombre));
+      const faltan = nombresTodas.filter((n) => !yaVotaron.has(n));
+      return { ...f, votos, si, depende, no, faltan };
+    })
+    .sort((a, b) => {
+      if (b.si.length !== a.si.length) return b.si.length - a.si.length;
+      if (b.depende.length !== a.depende.length) return b.depende.length - a.depende.length;
+      return a.no.length - b.no.length;
+    });
+
+  const maxSi = conteos.length ? conteos[0].si.length : 0;
+  const ganadoras = maxSi > 0 ? conteos.filter((c) => c.si.length === maxSi) : [];
+
+  if (liderCard) {
+    if (ganadoras.length === 1) {
+      const g = ganadoras[0];
+      const baseStr = totalFichas > 0 ? `${g.si.length}/${totalFichas}` : `${g.si.length}`;
+      liderCard.innerHTML = `
+        <div>
+          <div class="poll-leader-title">🏆 Va ganando: ${escapeHtml(g.etiqueta)}</div>
+          <small>${g.depende.length ? `Además ${g.depende.length} en "Depende"` : "Opción con más votos positivos"}</small>
+        </div>
+        <span class="pill">✅ ${baseStr} Sí</span>
+      `;
+      liderCard.classList.remove("hidden");
+    } else if (ganadoras.length > 1) {
+      const baseStr = totalFichas > 0 ? `${maxSi}/${totalFichas}` : `${maxSi}`;
+      liderCard.innerHTML = `
+        <div>
+          <div class="poll-leader-title">⚖️ Empate en cabeza (${ganadoras.length} opciones)</div>
+          <small>${ganadoras.map((g) => escapeHtml(g.etiqueta)).join(" · ")}</small>
+        </div>
+        <span class="pill">✅ ${baseStr} Sí</span>
+      `;
+      liderCard.classList.remove("hidden");
+    } else {
+      liderCard.innerHTML = `
+        <div class="poll-leader-title">🗳️ Encuesta abierta · ¡Vota tus fechas disponibles!</div>
+      `;
+      liderCard.classList.remove("hidden");
+    }
+  }
 
   cont.innerHTML = conteos.map((f) => {
     const esGanadora = maxSi > 0 && f.si.length === maxSi;
     const votoObj = f.votos.find((v) => v.familia_nombre === state.usuarioActivo);
     const miVoto = votoObj?.disponibilidad;
 
+    const denom = Math.max(totalFichas, f.votos.length, 1);
+    const pctSi = Math.round((f.si.length / denom) * 100);
+    const pctDep = Math.round((f.depende.length / denom) * 100);
+    const pctNo = Math.min(100 - pctSi - pctDep, Math.round((f.no.length / denom) * 100));
+    const ratioVotado = totalFichas > 0 ? `${f.votos.length}/${totalFichas} votaron` : `${f.votos.length} votos`;
+
     return `
       <div class="item-card ${esGanadora ? "winner" : ""}">
         <div class="item-header">
-          <span class="item-title">${esGanadora ? "🏆 " : ""}${escapeHtml(f.etiqueta)}</span>
-          <span class="pill">${f.si.length} Sí · ${f.depende.length} Dep. · ${f.no.length} No</span>
+          <span class="item-title">${esGanadora ? "🏆 " : "📅 "}${escapeHtml(f.etiqueta)}</span>
+          <span class="pill ${esGanadora ? "" : "neutral"}">${f.si.length} Sí</span>
         </div>
+
+        <div class="poll-bar" aria-label="Resultado de votación">
+          <div class="poll-seg-si" style="width: ${pctSi}%;"></div>
+          <div class="poll-seg-dep" style="width: ${pctDep}%;"></div>
+          <div class="poll-seg-no" style="width: ${pctNo}%;"></div>
+        </div>
+
+        <div class="poll-stats-row">
+          <span>✅ ${f.si.length} Sí · 🤔 ${f.depende.length} Dep. · ❌ ${f.no.length} No</span>
+          <span>${ratioVotado}</span>
+        </div>
+
         <div class="item-meta">
           ${f.propuesto_por ? `<small>Propuesto por <strong>${escapeHtml(f.propuesto_por)}</strong></small><br>` : ""}
           ${f.si.length ? `✅ <strong>Pueden:</strong> ${f.si.map((v) => escapeHtml(v.familia_nombre)).join(", ")}<br>` : ""}
           ${f.depende.length ? `🤔 <strong>Depende:</strong> ${f.depende.map((v) => escapeHtml(v.familia_nombre)).join(", ")}<br>` : ""}
           ${f.no.length ? `❌ <strong>No pueden:</strong> ${f.no.map((v) => escapeHtml(v.familia_nombre)).join(", ")}` : ""}
         </div>
+
+        ${f.faltan.length > 0 ? `<div class="poll-missing">⏳ <strong>Faltan por votar (${f.faltan.length}):</strong> ${f.faltan.map((n) => escapeHtml(n)).join(", ")}</div>` : ""}
+
         <div class="item-actions">
           <button class="btn-sm ${miVoto === "si" ? "active-vote" : ""}" onclick="votarFecha('${f.id}', 'si')">✅ Sí</button>
-          <button class="btn-sm ${miVoto === "depende" ? "active-vote" : ""}" onclick="votarFecha('${f.id}', 'depende')">🤔 Depende</button>
-          <button class="btn-sm ${miVoto === "no" ? "active-vote" : ""}" onclick="votarFecha('${f.id}', 'no')">❌ No</button>
+          <button class="btn-sm ${miVoto === "depende" ? "active-warn" : ""}" onclick="votarFecha('${f.id}', 'depende')">🤔 Depende</button>
+          <button class="btn-sm ${miVoto === "no" ? "active-danger" : ""}" onclick="votarFecha('${f.id}', 'no')">❌ No</button>
           ${votoObj ? `<button class="btn-sm" onclick="quitarVotoFecha('${votoObj.id}')">↩️ Quitar</button>` : ""}
           <button class="btn-sm" onclick="editarFecha('${f.id}')">✏️</button>
           <button class="btn-sm btn-danger" onclick="borrarFecha('${f.id}')">🗑️</button>
@@ -1421,7 +1611,7 @@ window.votarFecha = async (fechaId, disponibilidad) => {
     if (state.familias.length > 0) {
       const nombres = state.familias.map((f) => f.nombre);
       abrirModalSelectorFamilia({
-        titulo: "👤 ¿Qué familia vota?",
+        titulo: "👤 ¿Quién vota?",
         opciones: nombres,
         actual: nombres[0],
         onConfirm: async (elegida) => {
@@ -1433,7 +1623,7 @@ window.votarFecha = async (fechaId, disponibilidad) => {
       });
       return;
     }
-    mostrarToast("Apunta primero tu familia en la pestaña Familias");
+    mostrarToast("Apunta primero tu ficha en la pestaña Asistentes");
     return;
   }
 
@@ -1573,7 +1763,7 @@ window.elegirCasaGanadora = async (casaId) => {
   const casa = state.casas.find((c) => String(c.id) === String(casaId));
   if (!casa) return;
 
-  if (!confirm(`¿Marcar "${casa.nombre}" (${casa.precio_total} €) como casa ganadora?\n\nEsto actualizará la Fase 2 y activará la tabla de cuotas sobre el precio total en el Monedero.`)) {
+  if (!confirm(`¿Marcar "${casa.nombre}" (${formatearEur(casa.precio_total)}) como casa ganadora?\n\nEsto actualizará la Fase 2 y activará la tabla de cuotas sobre el precio total en el Monedero.`)) {
     return;
   }
 
@@ -1637,7 +1827,7 @@ function renderCasas() {
             <div class="item-meta">${escapeHtml(c.zona)}${c.propuesto_por ? ` · por ${escapeHtml(c.propuesto_por)}` : ""}</div>
           </div>
           <div class="item-amount-col">
-            <span class="item-amount">${c.precio_total} €</span>
+            <span class="item-amount">${formatearEur(c.precio_total)}</span>
             <span class="pill ${cabe ? "" : "danger"}">${cabe ? `✅ ${c.capacidad} pl.` : `⚠️ Faltan ${tot.camas - c.capacidad}`}</span>
           </div>
         </div>
@@ -1663,6 +1853,31 @@ function renderCasas() {
 // =======================================================
 // 9. MÓDULO MONEDERO — SUB-PESTAÑA 4A: BOTE Y CUOTAS
 // =======================================================
+function actualizarBarraProgreso(barraId, badgeId, actual, objetivo) {
+  const barra = document.getElementById(barraId);
+  const badge = document.getElementById(badgeId);
+  const obj = Math.max(1, Number(objetivo || 0));
+  const pctReal = Math.round((actual / obj) * 100);
+  const pctVisual = Math.min(100, Math.max(0, pctReal));
+  const clase = actual >= obj ? "prog-done" : pctReal >= 50 ? "prog-mid" : "prog-low";
+
+  if (barra) {
+    barra.style.width = `${pctVisual}%`;
+    barra.classList.remove("prog-low", "prog-mid", "prog-done");
+    barra.classList.add(clase);
+  }
+  if (badge) {
+    badge.classList.remove("prog-low", "prog-mid", "prog-done");
+    badge.classList.add(clase);
+    if (actual >= obj) {
+      const sobra = actual - obj;
+      badge.textContent = sobra > 0.01 ? `✅ Cubierto (+${formatearEur(sobra)})` : "✅ 100% · Cubierto";
+    } else {
+      badge.textContent = `${pctReal}%`;
+    }
+  }
+}
+
 document.getElementById("btn-toggle-form-monedero").addEventListener("click", () => {
   if (state.usuarioActivo && !document.getElementById("mon-familia").value.trim()) {
     document.getElementById("mon-familia").value = state.usuarioActivo;
@@ -1714,7 +1929,7 @@ document.getElementById("form-monedero").addEventListener("submit", async (e) =>
 
 function calcularTablaCuotasBote() {
   const baseTotal = OBJETIVO_TOTAL > 0 ? OBJETIVO_TOTAL : OBJETIVO_BOTE;
-  const etiquetaBase = OBJETIVO_TOTAL > 0 ? `Precio total (${OBJETIVO_TOTAL} €)` : `Señal (${OBJETIVO_BOTE} €)`;
+  const etiquetaBase = OBJETIVO_TOTAL > 0 ? `Precio casa (${formatearEur(OBJETIVO_TOTAL)})` : `Señal (${formatearEur(OBJETIVO_BOTE)})`;
   const familiasActivas = state.familias.filter((f) => f.estado !== "Solo visita");
   const pesoTotal = familiasActivas.reduce((acc, f) => acc + calcularPesoFamiliaCasa(f), 0);
 
@@ -1776,8 +1991,7 @@ function renderMonedero() {
 
   document.getElementById("monedero-total").textContent = formatearEur(totalPagado);
   document.getElementById("monedero-objetivo").textContent = formatearEur(OBJETIVO_BOTE);
-  const pct = Math.min(100, Math.round((totalPagado / Math.max(1, OBJETIVO_BOTE)) * 100));
-  document.getElementById("monedero-barra").style.width = `${pct}%`;
+  actualizarBarraProgreso("monedero-barra", "monedero-pct-senal", totalPagado, OBJETIVO_BOTE);
 
   const totalWrap = document.getElementById("monedero-total-wrap");
   if (totalWrap) {
@@ -1785,14 +1999,13 @@ function renderMonedero() {
       totalWrap.classList.remove("hidden");
       document.getElementById("monedero-total-2").textContent = formatearEur(totalPagado);
       document.getElementById("monedero-objetivo-total").textContent = formatearEur(OBJETIVO_TOTAL);
-      const pctTotal = Math.min(100, Math.round((totalPagado / OBJETIVO_TOTAL) * 100));
-      document.getElementById("monedero-barra-total").style.width = `${pctTotal}%`;
+      actualizarBarraProgreso("monedero-barra-total", "monedero-pct-total", totalPagado, OBJETIVO_TOTAL);
     } else {
       totalWrap.classList.add("hidden");
     }
   }
 
-  // Tabla clara de cuotas por familia
+  // Tabla compacta sin scroll horizontal (estado apilado sobre los 2 decimales)
   const { etiquetaBase, filas } = calcularTablaCuotasBote();
   document.getElementById("monedero-base-badge").textContent = `Base: ${etiquetaBase}`;
   document.getElementById("monedero-regla-info").textContent =
@@ -1800,13 +2013,13 @@ function renderMonedero() {
 
   const tablaWrap = document.getElementById("monedero-tabla-cuotas");
   if (filas.length === 0) {
-    tablaWrap.innerHTML = `<p class="hint" style="margin: 0;">Añade familias para ver cuánto corresponde aportar a cada una.</p>`;
+    tablaWrap.innerHTML = `<p class="hint" style="margin: 0;">Añade asistentes para ver cuánto corresponde aportar a cada ficha.</p>`;
   } else {
     tablaWrap.innerHTML = `
       <table class="quota-table">
         <thead>
           <tr>
-            <th>Familia</th>
+            <th>Asistente</th>
             <th class="num">Cuota</th>
             <th class="num">Pagado</th>
             <th class="num">Estado</th>
@@ -1814,21 +2027,37 @@ function renderMonedero() {
         </thead>
         <tbody>
           ${filas.map((r) => {
-            let badgeEstado = `<span class="pill">✅ Al día</span>`;
+            let celdaEstado = `
+              <div class="quota-status ok">
+                <span class="quota-status-label">✅</span>
+                <span class="quota-status-val">Al día</span>
+              </div>
+            `;
             if (r.diferencia < -0.01) {
-              badgeEstado = `<span class="pill warn">Falta ${formatearEur(-r.diferencia)}</span>`;
+              celdaEstado = `
+                <div class="quota-status warn">
+                  <span class="quota-status-label">Falta</span>
+                  <span class="quota-status-val">${formatearEur(-r.diferencia)}</span>
+                </div>
+              `;
             } else if (r.diferencia > 0.01) {
-              badgeEstado = `<span class="pill">+${formatearEur(r.diferencia)}</span>`;
+              celdaEstado = `
+                <div class="quota-status ok">
+                  <span class="quota-status-label">Sobra</span>
+                  <span class="quota-status-val">+${formatearEur(r.diferencia)}</span>
+                </div>
+              `;
             }
+
             const extraPend = r.pendienteRegistro > 0
-              ? `<br><small style="color: var(--warn);">⏳ ${formatearEur(r.pendienteRegistro)} sin confirmar</small>`
+              ? `<br><small style="color: var(--warn);">⏳ ${formatearEur(r.pendienteRegistro)} pend.</small>`
               : "";
             return `
               <tr>
-                <td><strong>${escapeHtml(r.nombre)}</strong>${r.noches ? ` <small style="color: var(--text-muted);">(${r.noches}n)</small>` : ""}${extraPend}</td>
+                <td class="quota-name"><strong>${escapeHtml(r.nombre)}</strong>${r.noches ? ` <small style="color: var(--text-muted);">(${r.noches}n)</small>` : ""}${extraPend}</td>
                 <td class="num">${formatearEur(r.cuota)}</td>
                 <td class="num">${formatearEur(r.pagado)}</td>
-                <td class="num">${badgeEstado}</td>
+                <td class="num">${celdaEstado}</td>
               </tr>
             `;
           }).join("")}
@@ -1973,10 +2202,10 @@ function renderSelectoresGastos() {
 
   const familias = state.familias;
   if (familias.length === 0) {
-    selPagador.innerHTML = `<option value="">Apunta primero una familia</option>`;
-    contChecks.innerHTML = `<p class="hint">Añade familias primero.</p>`;
-    if (contPersonas) contPersonas.innerHTML = `<p class="hint">Añade familias primero.</p>`;
-    if (contExactos) contExactos.innerHTML = `<p class="hint">Añade familias primero.</p>`;
+    selPagador.innerHTML = `<option value="">Apunta primero una ficha</option>`;
+    contChecks.innerHTML = `<p class="hint">Añade asistentes primero.</p>`;
+    if (contPersonas) contPersonas.innerHTML = `<p class="hint">Añade asistentes primero.</p>`;
+    if (contExactos) contExactos.innerHTML = `<p class="hint">Añade asistentes primero.</p>`;
     return;
   }
 
@@ -2028,7 +2257,6 @@ function renderSelectoresGastos() {
   }
 }
 
-// Compresión automática de fotos de tickets en navegador
 async function comprimirImagenSiProcede(file) {
   if (!file || !file.type || !file.type.startsWith("image/")) {
     return { blob: file, ext: (file?.name?.split(".").pop() || "pdf").toLowerCase() };
@@ -2077,7 +2305,7 @@ document.getElementById("form-gasto").addEventListener("submit", async (e) => {
   const editId = document.getElementById("gasto-edit-id").value.trim();
   const pagadoPor = document.getElementById("gasto-pagador").value;
   if (!pagadoPor) {
-    alert("Primero debe haber al menos una familia apuntada.");
+    alert("Primero debe haber al menos un asistente apuntado.");
     return;
   }
 
@@ -2097,7 +2325,7 @@ document.getElementById("form-gasto").addEventListener("submit", async (e) => {
   if (tipoReparto === "seleccion") {
     participantes = Array.from(document.querySelectorAll(".gasto-part-check:checked")).map((c) => c.value);
     if (participantes.length === 0) {
-      alert("Marca al menos una familia participante.");
+      alert("Marca al menos un participante.");
       return;
     }
   } else if (tipoReparto === "personas") {
@@ -2191,7 +2419,11 @@ window.editarGasto = async (id) => {
   document.getElementById("gasto-pagador").value = g.pagado_por;
   document.getElementById("gasto-importe").value = g.importe;
   document.getElementById("gasto-concepto").value = g.concepto;
-  document.getElementById("gasto-categoria").value = g.categoria || "Otros";
+
+  const selCat = document.getElementById("gasto-categoria");
+  const catNormalizada = g.categoria === "Gasolina / Coche" ? "Transporte común" : (g.categoria || "Otros");
+  selCat.value = Array.from(selCat.options).some((o) => o.value === catNormalizada) ? catNormalizada : "Otros";
+
   document.getElementById("gasto-reparto").value = g.tipo_reparto || "adultos";
   actualizarVisibilidadRepartoGasto();
 
@@ -2266,7 +2498,6 @@ function calcularCuotasDeUnGasto(g, activas) {
     return cuotas;
   }
 
-  // Por adulto (defecto)
   const lista = activas.length > 0 ? activas : state.familias;
   const totalAdultos = lista.reduce((acc, f) => acc + Math.max(1, Number(f.adultos || 1)), 0);
   if (totalAdultos > 0) {
@@ -2307,7 +2538,6 @@ function calcularBalancesYLiquidacion() {
       return;
     }
 
-    // Solo compras reales suman a comprasReales y totalGastos
     balances[g.pagado_por].comprasReales += imp;
     totalGastos += imp;
 
@@ -2380,14 +2610,13 @@ function renderGastosCompartidos() {
   if (state.gastos.length === 0) {
     if (banner) banner.classList.add("hidden");
     contResumen.classList.add("hidden");
-    contLista.innerHTML = `<div class="card"><p class="hint" style="margin: 0;">Todavía no hay gastos compartidos. Pulsa <strong>➕ Nuevo gasto</strong> arriba cuando alguien adelante una compra.</p></div>`;
+    contLista.innerHTML = `<div class="card"><p class="hint" style="margin: 0;">Todavía no hay gastos compartidos. Pulsa <strong>➕ Nuevo gasto</strong> arriba cuando alguien adelante una compra común.</p></div>`;
     return;
   }
 
   const activas = getFamiliasActivasGastos();
   const { balances, transferencias, totalGastos } = calcularBalancesYLiquidacion();
 
-  // Banner personal estilo Splitwise
   if (banner) {
     const yo = state.usuarioActivo;
     if (yo && balances[yo]) {
@@ -2458,7 +2687,6 @@ function renderGastosCompartidos() {
     ${filasBizums}
   `;
 
-  // Filtrado de lista
   const yo = state.usuarioActivo;
   const filtrados = state.gastos.filter((g) => {
     if (state.filtroGasto === "GASTOS") return g.tipo_reparto !== "liquidacion";
@@ -2480,8 +2708,8 @@ function renderGastosCompartidos() {
 
   const textoReparto = {
     adultos: "Por adulto",
-    familias: "Por familia",
-    seleccion: "Solo algunas familias",
+    familias: "Por ficha / familia",
+    seleccion: "Solo algunas fichas",
     personas: "Por persona",
     exacto: "Importes exactos",
     liquidacion: "Liquidación Bizum"
@@ -2500,7 +2728,6 @@ function renderGastosCompartidos() {
       if (pares.length) extraPart = ` (${pares.join(", ")})`;
     }
 
-    // Etiqueta personal "Tu parte / Prestaste"
     let badgePersonal = "";
     if (!esLiq && yo) {
       const cuotas = calcularCuotasDeUnGasto(g, activas);
@@ -2517,6 +2744,8 @@ function renderGastosCompartidos() {
       }
     }
 
+    const catMostrar = g.categoria === "Gasolina / Coche" ? "Transporte común" : (g.categoria || "Gasto");
+
     return `
       <div class="item-card" ${esLiq ? 'style="background: #f6fbf8; border-style: dashed;"' : ""}>
         <div class="item-header">
@@ -2526,11 +2755,11 @@ function renderGastosCompartidos() {
           </div>
           <div class="item-amount-col">
             <span class="item-amount">${formatearEur(g.importe)}</span>
-            ${badgePersonal || `<span class="pill cat">${escapeHtml(g.categoria || "Gasto")}</span>`}
+            ${badgePersonal || `<span class="pill cat">${escapeHtml(catMostrar)}</span>`}
           </div>
         </div>
         <div class="item-meta">
-          ${!esLiq ? `<span class="pill cat" style="margin-right: 0.35rem;">${escapeHtml(g.categoria || "Gasto")}</span>` : ""}
+          ${!esLiq ? `<span class="pill cat" style="margin-right: 0.35rem;">${escapeHtml(catMostrar)}</span>` : ""}
           Reparto: <strong>${textoReparto[g.tipo_reparto] || g.tipo_reparto}</strong>${extraPart}
         </div>
         <div class="item-actions">
@@ -2543,7 +2772,7 @@ function renderGastosCompartidos() {
   }).join("");
 }
 
-// Modal de Saldar Bizum (con importe parcial editable y PIN del receptor)
+// Modal de Saldar Bizum (con importe parcial editable y PIN del receptor o Admin)
 let saldarPendiente = null;
 
 window.abrirModalSaldar = (de, a, cantidad) => {
@@ -2586,7 +2815,7 @@ document.getElementById("form-saldar").addEventListener("submit", async (e) => {
     const entrada = document.getElementById("saldar-pin").value.trim();
     const famRec = state.familias.find((f) => f.nombre === a);
     const pinRec = (famRec?.pin || "").trim();
-    const esAdmin = entrada.toUpperCase() === CLAVE_ADMIN.toUpperCase();
+    const esAdmin = await esClaveAdmin(entrada);
     const esPin = pinRec && entrada.toUpperCase() === pinRec.toUpperCase();
     if (!esAdmin && !esPin) {
       document.getElementById("saldar-error").classList.remove("hidden");
@@ -2649,7 +2878,7 @@ window.borrarGastoProtegido = async (id) => {
 };
 
 // =======================================================
-// 11. MÓDULO IDEAS, COCHES Y CHECKLIST VIVA
+// 11. MÓDULO IDEAS (5A) Y CHECKLIST DEDICADA (5B)
 // =======================================================
 document.getElementById("btn-toggle-form-idea").addEventListener("click", () => {
   if (state.usuarioActivo && !document.getElementById("idea-autor").value.trim()) {
@@ -2689,7 +2918,7 @@ document.getElementById("form-idea").addEventListener("submit", async (e) => {
 
   e.target.reset();
   togglePanel("panel-form-idea", false);
-  mostrarToast("💡 Aportación publicada");
+  mostrarToast("💡 Idea publicada");
   cargarTodo();
 });
 
@@ -2702,6 +2931,40 @@ document.querySelectorAll("#filtros-ideas .filter-btn").forEach((btn) => {
   });
 });
 
+// Añadido rápido en 1 línea para Checklist (5B)
+document.getElementById("form-checklist-rapido").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("check-rapido-titulo");
+  const titulo = input.value.trim();
+  if (!titulo) return;
+
+  const btn = document.getElementById("btn-guardar-check");
+  btn.disabled = true;
+
+  ignorarSiguienteEventoLocal = true;
+  const { error } = await db.from("ideas").insert([
+    {
+      categoria: "Qué no olvidar",
+      autor: state.usuarioActivo || "Grupo",
+      titulo,
+      descripcion: "",
+      encargado: "",
+      completado: false
+    }
+  ]);
+
+  btn.disabled = false;
+  if (error) {
+    ignorarSiguienteEventoLocal = false;
+    alert("Error al añadir a la checklist: " + error.message);
+    return;
+  }
+
+  input.value = "";
+  mostrarToast("✅ Añadido a la checklist");
+  cargarTodo();
+});
+
 window.asignarmeChecklist = async (id) => {
   const item = state.ideas.find((i) => String(i.id) === String(id));
   if (!item) return;
@@ -2711,7 +2974,7 @@ window.asignarmeChecklist = async (id) => {
     if (state.familias.length > 0) {
       const nombres = state.familias.map((f) => f.nombre);
       abrirModalSelectorFamilia({
-        titulo: "🙋 ¿Quién lo lleva?",
+        titulo: "🙋 ¿Quién se encarga de llevarlo?",
         opciones: nombres,
         actual: nombres[0],
         onConfirm: async (elegida) => {
@@ -2723,7 +2986,7 @@ window.asignarmeChecklist = async (id) => {
       });
       return;
     }
-    mostrarToast("Elige primero tu familia arriba");
+    mostrarToast("Elige primero tu ficha arriba");
     return;
   }
 
@@ -2757,45 +3020,105 @@ window.borrarIdeaProtegida = async (id) => {
 
 function renderIdeas() {
   const cont = document.getElementById("lista-ideas");
+  const soloIdeas = state.ideas.filter((i) => i.categoria !== "Qué no olvidar");
   const filtradas = state.filtroIdea === "TODAS"
-    ? state.ideas
-    : state.ideas.filter((i) => i.categoria === state.filtroIdea);
+    ? soloIdeas
+    : soloIdeas.filter((i) => i.categoria === state.filtroIdea);
 
   if (filtradas.length === 0) {
-    cont.innerHTML = `<div class="card"><p class="hint" style="margin: 0;">No hay aportaciones en esta categoría. Pulsa <strong>➕ Nueva aportación</strong> arriba.</p></div>`;
+    cont.innerHTML = `<div class="card"><p class="hint" style="margin: 0;">No hay propuestas en esta categoría. Pulsa <strong>➕ Nueva idea</strong> arriba.</p></div>`;
     return;
   }
 
   cont.innerHTML = filtradas.map((i) => {
     const apoyado = esMarcado("escapada_apoyos_ideas", i.id);
-    const esChecklist = i.categoria === "Qué no olvidar";
-    const loLlevoYo = i.encargado && i.encargado === state.usuarioActivo;
-
     return `
-      <div class="item-card ${esChecklist && i.completado ? "completed" : ""}">
+      <div class="item-card">
         <div class="item-header">
-          <span class="item-title">${esChecklist ? (i.completado ? "☑️ " : "⬜ ") : ""}${escapeHtml(i.titulo)}</span>
+          <span class="item-title">${escapeHtml(i.titulo)}</span>
           <span class="pill cat">${escapeHtml(i.categoria)}</span>
         </div>
         <div class="item-meta">
           ${i.descripcion ? `${escapeHtml(i.descripcion)}<br>` : ""}
           Propuesto por: <strong>${escapeHtml(i.autor || "Anónimo")}</strong>
-          ${esChecklist && i.encargado ? ` · 🙋 <strong>Lo lleva: ${escapeHtml(i.encargado)}</strong>` : ""}
         </div>
         <div class="item-actions">
-          ${esChecklist ? `
-            <button class="btn-sm ${loLlevoYo ? "active-vote" : ""}" onclick="asignarmeChecklist('${i.id}')">
-              ${loLlevoYo ? "↩️ Soltar" : "🙋 Lo llevo yo"}
-            </button>
-            <button class="btn-sm ${i.completado ? "active-vote" : ""}" onclick="alternarCompletadoChecklist('${i.id}')">
-              ${i.completado ? "↩️ Pendiente" : "✅ Listo"}
-            </button>
-          ` : `
-            <button class="btn-sm ${apoyado ? "active-vote" : ""}" onclick="alternarVoto('ideas', 'escapada_apoyos_ideas', '${i.id}', ${i.votos})">
-              ${apoyado ? "✅ Apoyado" : "👍 Me apunto"} (${i.votos})
-            </button>
-          `}
+          <button class="btn-sm ${apoyado ? "active-vote" : ""}" onclick="alternarVoto('ideas', 'escapada_apoyos_ideas', '${i.id}', ${i.votos})">
+            ${apoyado ? "✅ Apoyado" : "👍 Me apunto"} (${i.votos})
+          </button>
           <button class="btn-sm btn-danger" onclick="borrarIdeaProtegida('${i.id}')">🗑️</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderChecklist() {
+  const cont = document.getElementById("lista-checklist");
+  const resumenEl = document.getElementById("checklist-resumen");
+  const badgeTab = document.getElementById("badge-checklist-tab");
+  if (!cont || !resumenEl) return;
+
+  const items = state.ideas
+    .filter((i) => i.categoria === "Qué no olvidar")
+    .sort((a, b) => {
+      if (Boolean(a.completado) !== Boolean(b.completado)) return a.completado ? 1 : -1;
+      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+    });
+
+  const total = items.length;
+  const listas = items.filter((i) => i.completado).length;
+  const sinAsignar = items.filter((i) => !i.completado && !i.encargado).length;
+
+  if (badgeTab) {
+    badgeTab.textContent = total > 0 ? `(${listas}/${total})` : "";
+  }
+
+  const pct = total > 0 ? Math.round((listas / total) * 100) : 0;
+  const claseBarra = total > 0 && listas === total ? "prog-done" : pct >= 50 ? "prog-mid" : "prog-low";
+
+  resumenEl.innerHTML = `
+    <div class="progress-info" style="margin-bottom: 0.4rem;">
+      <span><strong>🎒 Checklist del grupo:</strong> ${listas} / ${total} listas</span>
+      <span class="pill ${sinAsignar > 0 ? "warn" : ""}">${sinAsignar > 0 ? `${sinAsignar} sin asignar` : (total > 0 ? "✅ Todo asignado" : "Vacía")}</span>
+    </div>
+    <div class="progress-bar">
+      <div class="progress-fill ${claseBarra}" style="width: ${pct}%;"></div>
+    </div>
+  `;
+
+  if (total === 0) {
+    cont.innerHTML = `<div class="card"><p class="hint" style="margin: 0;">Todavía no hay nada en la checklist. Añade arriba cosas clave (carbón, botiquín, cafetera, hielos...) para repartir quién las lleva.</p></div>`;
+    return;
+  }
+
+  cont.innerHTML = items.map((i) => {
+    const loLlevoYo = Boolean(i.encargado && i.encargado === state.usuarioActivo);
+    const pillEncargado = i.encargado
+      ? `<span class="pill">🙋 Lo lleva: ${escapeHtml(i.encargado)}</span>`
+      : `<span class="pill warn">⏳ Sin asignar</span>`;
+
+    return `
+      <div class="checklist-row ${i.completado ? "is-done" : ""}">
+        <button
+          type="button"
+          class="check-toggle-btn ${i.completado ? "checked" : ""}"
+          onclick="alternarCompletadoChecklist('${i.id}')"
+          aria-label="Marcar como listo"
+          title="${i.completado ? "Marcar como pendiente" : "Marcar como listo"}"
+        >✓</button>
+        <div class="checklist-content">
+          <div class="checklist-title">${escapeHtml(i.titulo)}</div>
+          ${i.descripcion ? `<div class="checklist-desc">${escapeHtml(i.descripcion)}</div>` : ""}
+          <div class="checklist-meta-row">
+            ${pillEncargado}
+            <div class="toolbar-group">
+              <button type="button" class="btn-sm ${loLlevoYo ? "active-vote" : ""}" onclick="asignarmeChecklist('${i.id}')">
+                ${loLlevoYo ? "↩️ Soltar" : "🙋 Lo llevo yo"}
+              </button>
+              <button type="button" class="btn-sm btn-danger" onclick="borrarIdeaProtegida('${i.id}')">🗑️</button>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -2936,5 +3259,6 @@ window.alternarVoto = async (tabla, storageKey, id, votosActuales) => {
 // =======================================================
 const elVer = document.getElementById("app-version");
 if (elVer) elVer.textContent = APP_VERSION;
+aplicarModoNavidad();
 actualizarBotonAdmin();
 iniciarSesionSiGuardada();
